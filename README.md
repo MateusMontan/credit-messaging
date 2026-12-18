@@ -10,7 +10,7 @@ Quando uma proposta é aprovada, a API grava o evento na tabela `outbox` **na me
 
 ```mermaid
 flowchart LR
-    client([Cliente]) -->|POST /proposals/:id/approve| api[API Laravel 11]
+    client([Cliente]) -->|POST /proposals/:id/approve| api[API Laravel 12]
     api -->|1 transação| mysql[(MySQL<br/>propostas + outbox)]
     relay[Outbox relay] -->|lê pendentes| mysql
     relay -->|publica proposta.aprovada| ex{{Exchange topic<br/>proposals}}
@@ -36,7 +36,7 @@ Mais detalhes do fluxo em [docs/architecture.md](docs/architecture.md).
 
 | Peça | Tecnologia |
 |---|---|
-| API e consumers principais | PHP 8.3, Laravel 11 |
+| API e consumers principais | PHP 8.3, Laravel 12 |
 | Consumer de auditoria | Node.js, NestJS |
 | Banco relacional | MySQL 8.4 |
 | Broker (fase 1) | RabbitMQ 3.13 |
@@ -63,7 +63,7 @@ docker compose ps
 | MySQL | `localhost:3306` (`app` / `app`, bancos `proposals` e `proposals_test`) |
 | Redis | `localhost:6379` |
 | MongoDB | `localhost:27017` |
-| API Laravel | http://localhost:8000 (a partir da etapa 2) |
+| API Laravel | http://localhost:8000 |
 
 As credenciais acima são de **desenvolvimento local**, definidas em `.env.example`.
 
@@ -74,13 +74,16 @@ As decisões ficam registradas como ADRs em [docs/adr](docs/adr):
 - [0001 - Monorepo](docs/adr/0001-monorepo.md)
 - [0002 - Consumers com php-amqplib em vez de Laravel Queues](docs/adr/0002-php-amqplib-em-vez-de-laravel-queues.md)
 - [0003 - MySQL como banco de testes](docs/adr/0003-mysql-como-banco-de-testes.md)
+- [0004 - Laravel 12 em vez de Laravel 11](docs/adr/0004-laravel-12-em-vez-de-11.md)
 
 Ainda serão registradas: por que Outbox, por que DLQ, por que idempotência, e quando escolher Kafka em vez de RabbitMQ ou SQS.
 
 ## Roadmap
 
 - [x] **Etapa 1** - Infraestrutura no Docker Compose (MySQL, Redis, RabbitMQ, MongoDB, Mailpit) e banco de testes separado
-- [ ] **Etapa 2** - Laravel 11, suíte de testes rodando em `proposals_test`, CRUD de propostas e CI no GitHub Actions
+- [x] **Etapa 2A** - Laravel 12 no Docker e suíte de testes rodando no banco `proposals_test`
+- [ ] **Etapa 2B** - Model, migration, factory e endpoint de criar proposta (primeiro TDD)
+- [ ] **Etapa 2C** - CI no GitHub Actions com badge de status
 - [ ] **Etapa 3** - Aprovar proposta grava na outbox na mesma transação (TDD)
 - [ ] **Etapa 4** - Interface de publisher, relay da outbox e RabbitMQ
 - [ ] **Etapa 5** - Consumers e idempotência (TDD)
@@ -92,5 +95,11 @@ Ainda serão registradas: por que Outbox, por que DLQ, por que idempotência, e 
 - [ ] **Fase 3** - Auditoria em Kafka (Redpanda)
 
 ## Testes
+
+Para rodar a suíte da API (usa o banco `proposals_test`, com o MySQL no ar):
+
+```bash
+docker compose run --rm proposals-api php artisan test
+```
 
 A estratégia de testes (PHPUnit, TDD, `Unit` contra `Feature`, fakes do Laravel, grupo `integration` com RabbitMQ real e cobertura) será documentada aqui conforme as etapas avançarem.
