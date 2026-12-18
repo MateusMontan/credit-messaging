@@ -1,0 +1,10 @@
+﻿.env
+.idea/
+.vscode/
+node_modules/
+vendor/
+coverage/
+build/
+*.log
+.phpunit.result.cache
+.DS_Store
