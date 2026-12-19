@@ -56,7 +56,7 @@ jobs:
         with:
           php-version: "8.3"
           extensions: pdo_mysql, bcmath, intl, zip, pcntl, sockets
-          coverage: none
+          coverage: pcov
 
       - name: Cache do Composer
         uses: actions/cache@v4
@@ -69,4 +69,6 @@ jobs:
 
       - run: cp .env.example .env && php artisan key:generate
 
-      - run: php artisan test
+      # A suite padrao deixa de fora o grupo integration (precisa de RabbitMQ e Redis),
+      # entao o minimo cobre so o que roda aqui. Com todos os testes a cobertura passa de 75%.
+      - run: php artisan test --coverage --min=55

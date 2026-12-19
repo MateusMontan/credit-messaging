@@ -106,6 +106,7 @@ services:
     environment:
       MP_SMTP_AUTH_ACCEPT_ANY: 1
       MP_SMTP_AUTH_ALLOW_INSECURE: 1
+      MP_MAX_MESSAGES: 5000   # o padrao (500) descartaria e-mails na carga de 1.000 propostas
 
 volumes:
   mysql_data:
