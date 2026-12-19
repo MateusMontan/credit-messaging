@@ -1,0 +1,72 @@
+name: proposals-api
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/proposals-api/**"
+      - ".github/workflows/proposals-api.yml"
+  pull_request:
+    paths:
+      - "services/proposals-api/**"
+      - ".github/workflows/proposals-api.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proposals-api-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: services/proposals-api
+
+    # O banco de testes e o mesmo motor da producao (ver ADR 0003).
+    # O service container ja cria o proposals_test, entao o init do compose nao entra aqui.
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: proposals_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USERNAME: root
+      DB_PASSWORD: root
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_mysql, bcmath, intl, zip, pcntl, sockets
+          coverage: none
+
+      - name: Cache do Composer
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ hashFiles('services/proposals-api/composer.lock') }}
+          restore-keys: composer-
+
+      - run: composer install --no-interaction --prefer-dist --no-progress
+
+      - run: cp .env.example .env && php artisan key:generate
+
+      - run: php artisan test
