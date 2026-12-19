@@ -82,7 +82,7 @@ Ainda serão registradas: por que Outbox, por que DLQ, por que idempotência, e 
 
 - [x] **Etapa 1** - Infraestrutura no Docker Compose (MySQL, Redis, RabbitMQ, MongoDB, Mailpit) e banco de testes separado
 - [x] **Etapa 2A** - Laravel 12 no Docker e suíte de testes rodando no banco `proposals_test`
-- [ ] **Etapa 2B** - Model, migration, factory e endpoint de criar proposta (primeiro TDD)
+- [x] **Etapa 2B** - Model, migration, factory e endpoint de criar proposta (primeiro TDD)
 - [ ] **Etapa 2C** - CI no GitHub Actions com badge de status
 - [ ] **Etapa 3** - Aprovar proposta grava na outbox na mesma transação (TDD)
 - [ ] **Etapa 4** - Interface de publisher, relay da outbox e RabbitMQ
