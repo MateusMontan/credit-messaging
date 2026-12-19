@@ -60,16 +60,17 @@ cp .env.example .env
 cp services/proposals-api/.env.example services/proposals-api/.env
 ```
 
-No `services/proposals-api/.env`, troque os valores para os do Docker Compose: `DB_CONNECTION=mysql`, `DB_HOST=mysql`, `DB_PORT=3306`, `DB_DATABASE=proposals`, `DB_USERNAME=app`, `DB_PASSWORD=app`, `REDIS_HOST=redis`, `MAIL_MAILER=smtp`, `MAIL_HOST=mailpit`, `MAIL_PORT=1025`. Depois gere a chave da aplicação e suba tudo:
+No `services/proposals-api/.env`, troque os valores para os do Docker Compose: `DB_CONNECTION=mysql`, `DB_HOST=mysql`, `DB_PORT=3306`, `DB_DATABASE=proposals`, `DB_USERNAME=app`, `DB_PASSWORD=app`, `REDIS_HOST=redis`, `MAIL_MAILER=smtp`, `MAIL_HOST=mailpit`, `MAIL_PORT=1025`. Depois instale as dependências da API (o `vendor/` não vai no repositório), gere a chave da aplicação e suba tudo:
 
 ```bash
+docker compose run --rm proposals-api composer install
 docker compose run --rm proposals-api php artisan key:generate
 docker compose up -d
 docker compose run --rm proposals-api php artisan migrate
 docker compose run --rm proposals-api php artisan rabbitmq:setup
 ```
 
-> Esse passo a passo foi montado a partir da configuração que roda no desenvolvimento; não foi testado a partir de um clone novo.
+> Testado a partir de um clone novo (volumes vazios): com esses passos a API sobe, as migrations rodam, uma proposta aprovada percorre o fluxo até o e-mail no Mailpit e o evento de auditoria no MongoDB, e a suíte padrão passa (86 testes). Foi uma execução só, no Windows com Docker Desktop.
 
 | Serviço | Endereço |
 |---|---|
