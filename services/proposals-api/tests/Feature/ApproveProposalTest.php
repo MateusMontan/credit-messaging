@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\OutboxEvent;
 use App\Models\Proposal;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 use Tests\TestCase;
 
 class ApproveProposalTest extends TestCase
@@ -35,5 +37,24 @@ class ApproveProposalTest extends TestCase
             $proposal->id,
             json_decode($event->payload, true)['proposal_id'],
         );
+    }
+
+    public function test_proposal_stays_pending_when_the_outbox_write_fails(): void
+    {
+        $proposal = Proposal::factory()->create();
+
+        // Falha depois do UPDATE do status e antes do INSERT na outbox.
+        OutboxEvent::creating(function () {
+            throw new RuntimeException('outbox indisponivel');
+        });
+
+        $this->postJson("/api/proposals/{$proposal->id}/approve")
+            ->assertServerError();
+
+        $this->assertDatabaseHas('proposals', [
+            'id' => $proposal->id,
+            'status' => 'pending',
+        ]);
+        $this->assertDatabaseCount('outbox', 0);
     }
 }
