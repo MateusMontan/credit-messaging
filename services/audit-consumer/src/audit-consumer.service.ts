@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
+import { GetQueueUrlCommand, SQSClient } from '@aws-sdk/client-sqs';
 import * as amqp from 'amqplib';
 import Redis from 'ioredis';
 import { MongoClient } from 'mongodb';
@@ -6,6 +7,7 @@ import { AuditMessageProcessor } from './audit-message-processor';
 import { loadConfig } from './config';
 import { MongoAuditRepository } from './mongo-audit.repository';
 import { RedisIdempotencyStore } from './redis-idempotency.store';
+import { SqsAuditConsumer } from './sqs-audit-consumer';
 
 const RETRY_DELAY_MS = 5000;
 
@@ -28,6 +30,11 @@ export class AuditConsumerService implements OnApplicationShutdown {
     const repo = await MongoAuditRepository.create(this.mongo, this.cfg.mongoDb);
     const processor = new AuditMessageProcessor(new RedisIdempotencyStore(this.redis), repo);
 
+    if (this.cfg.driver === 'sns') {
+      await this.consumeFromSqs(processor);
+      return;
+    }
+
     while (!this.stopping) {
       try {
         await this.consumeUntilClosed(processor);
@@ -40,6 +47,37 @@ export class AuditConsumerService implements OnApplicationShutdown {
         const t = setTimeout(r, RETRY_DELAY_MS);
         this.wake = () => { clearTimeout(t); r(); };
       });
+    }
+  }
+
+  /** Fase 2: long polling no SQS ate o shutdown; erros de rede so esperam e tentam de novo. */
+  private async consumeFromSqs(processor: AuditMessageProcessor): Promise<void> {
+    const sqs = new SQSClient({
+      region: this.cfg.awsRegion,
+      endpoint: this.cfg.awsEndpoint,
+      credentials: {
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID ?? 'test',
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY ?? 'test',
+      },
+    });
+    let consumer: SqsAuditConsumer | undefined;
+
+    while (!this.stopping) {
+      try {
+        if (!consumer) {
+          // Topologia vem do `php artisan sns:setup`; aqui so descobrimos a URL da fila.
+          const { QueueUrl } = await sqs.send(new GetQueueUrlCommand({ QueueName: this.cfg.sqsQueue }));
+          consumer = new SqsAuditConsumer(sqs, QueueUrl!, processor);
+          this.log.log(`Consumindo SQS ${this.cfg.sqsQueue}`);
+        }
+        await consumer.poll();
+      } catch (e) {
+        this.log.error(`Falha no SQS: ${(e as Error).message}`);
+        await new Promise<void>((r) => {
+          const t = setTimeout(r, RETRY_DELAY_MS);
+          this.wake = () => { clearTimeout(t); r(); };
+        });
+      }
     }
   }
 
