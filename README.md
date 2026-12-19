@@ -89,8 +89,8 @@ Ainda serão registradas: por que Outbox, por que DLQ, por que idempotência, e 
 - [x] **Etapa 3** - Aprovar proposta grava na outbox na mesma transação (TDD)
 - [x] **Etapa 4** - Interface de publisher, relay da outbox e RabbitMQ
 - [x] **Etapa 5** - Consumers e idempotência (TDD)
-- [ ] **Etapa 6** - Mock do parceiro, retry com backoff e DLQ
-- [ ] **Etapa 7** - Webhook de assinatura
+- [x] **Etapa 6** - Mock do parceiro, retry com backoff e DLQ
+- [x] **Etapa 7** - Webhook de assinatura
 - [x] **Etapa 8** - Consumer de auditoria em NestJS com MongoDB
 - [ ] **Etapa 9** - Cobertura de código, script de carga (1.000 propostas) e README final
 - [ ] **Fase 2** - Trocar RabbitMQ por SNS + SQS (LocalStack), só por configuração
@@ -120,6 +120,8 @@ docker compose run --rm proposals-api php artisan rabbitmq:setup
 docker compose run --rm proposals-api php artisan outbox:relay        # loop; --once publica e encerra
 docker compose run --rm proposals-api php artisan consumer:run contract       # PDF em storage/app/private/contracts
 docker compose run --rm proposals-api php artisan consumer:run notification   # e-mail no Mailpit (localhost:8025)
+docker compose run --rm proposals-api php artisan consumer:run signature      # chama o mock do parceiro; o webhook volta pela API
+curl -X POST localhost:8000/api/dlq/signature.q/reprocess                      # devolve a DLQ para a fila original
 ```
 
 A estratégia de testes (PHPUnit, TDD, `Unit` contra `Feature`, fakes do Laravel, grupo `integration` com RabbitMQ real e cobertura) será documentada aqui conforme as etapas avançarem.
