@@ -20,6 +20,7 @@ class ProposalFactory extends Factory
         return [
             'customer_name' => fake()->name(),
             'customer_document' => fake()->numerify('###########'),
+            'customer_email' => fake()->safeEmail(),
             'amount_cents' => fake()->numberBetween(100_000, 5_000_000),
             'term_months' => fake()->numberBetween(6, 60),
         ];

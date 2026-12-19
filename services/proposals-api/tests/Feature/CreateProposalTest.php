@@ -14,6 +14,7 @@ class CreateProposalTest extends TestCase
         $payload = [
             'customer_name' => 'Maria Silva',
             'customer_document' => '12345678909',
+            'customer_email' => 'maria@example.com',
             'amount_cents' => 500000,
             'term_months' => 24,
         ];
@@ -27,6 +28,7 @@ class CreateProposalTest extends TestCase
 
         $this->assertDatabaseHas('proposals', [
             'customer_document' => '12345678909',
+            'customer_email' => 'maria@example.com',
             'status' => 'pending',
         ]);
     }
