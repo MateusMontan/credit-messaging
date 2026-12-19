@@ -72,6 +72,19 @@ services:
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
+  audit-consumer:
+    build: ./services/audit-consumer
+    environment:
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
+      MONGO_URL: mongodb://root:root@mongo:27017
+      MONGO_DB: audit
+      AUDIT_QUEUE: audit.q
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+
   partner-mock:
     build: ./services/partner-mock
     ports:

@@ -1,0 +1,41 @@
+name: audit-consumer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "services/audit-consumer/**"
+      - ".github/workflows/audit-consumer.yml"
+  pull_request:
+    paths:
+      - "services/audit-consumer/**"
+      - ".github/workflows/audit-consumer.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-consumer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: services/audit-consumer
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/audit-consumer/package-lock.json
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build

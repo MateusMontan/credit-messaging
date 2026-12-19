@@ -91,7 +91,7 @@ Ainda serão registradas: por que Outbox, por que DLQ, por que idempotência, e 
 - [x] **Etapa 5** - Consumers e idempotência (TDD)
 - [ ] **Etapa 6** - Mock do parceiro, retry com backoff e DLQ
 - [ ] **Etapa 7** - Webhook de assinatura
-- [ ] **Etapa 8** - Consumer de auditoria em NestJS com MongoDB
+- [x] **Etapa 8** - Consumer de auditoria em NestJS com MongoDB
 - [ ] **Etapa 9** - Cobertura de código, script de carga (1.000 propostas) e README final
 - [ ] **Fase 2** - Trocar RabbitMQ por SNS + SQS (LocalStack), só por configuração
 - [ ] **Fase 3** - Auditoria em Kafka (Redpanda)
