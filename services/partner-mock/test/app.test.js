@@ -123,7 +123,7 @@ test('webhook com assinatura HMAC valida e corpo correto', async () => {
   assert.equal(c.headers['x-signature'], `sha256=${hex}`);
 });
 
-test('webhook tenta de novo ate 3 vezes quando falha', async () => {
+test('webhook tenta de novo quando falha (500, 503, depois 200)', async () => {
   hookStatuses = [500, 503, 200];
   await post({ proposal_id: 10, idempotency_key: 'kr' });
   await waitFor(() => hookCalls.length === 3);
@@ -131,11 +131,11 @@ test('webhook tenta de novo ate 3 vezes quando falha', async () => {
   assert.equal(hookCalls.length, 3);
 });
 
-test('webhook desiste apos 3 tentativas sem derrubar o processo', async () => {
+test('webhook desiste apos 1 tentativa + 3 retries sem derrubar o processo', async () => {
   hookStatuses = [500, 500, 500, 500, 500];
   await post({ proposal_id: 11, idempotency_key: 'kd' });
-  await waitFor(() => hookCalls.length === 3);
+  await waitFor(() => hookCalls.length === 4);
   await sleep(150);
-  assert.equal(hookCalls.length, 3);
+  assert.equal(hookCalls.length, 4);
   assert.equal((await fetch(`${base}/health`)).status, 200);
 });
