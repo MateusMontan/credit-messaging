@@ -1,0 +1,12 @@
+{
+  "name": "partner-mock",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mock de parceiro de assinatura digital (instavel de proposito)",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/"
+  },
+  "engines": { "node": ">=22" }
+}

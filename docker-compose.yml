@@ -72,6 +72,32 @@ services:
       redis: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
+  audit-consumer:
+    build: ./services/audit-consumer
+    environment:
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
+      MONGO_URL: mongodb://root:root@mongo:27017
+      MONGO_DB: audit
+      AUDIT_QUEUE: audit.q
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+
+  partner-mock:
+    build: ./services/partner-mock
+    ports:
+      - "4000:4000"
+    environment:
+      PORT: "4000"
+      FAILURE_RATE: "${FAILURE_RATE:-0.3}"
+      SLOW_RATE: "${SLOW_RATE:-0.1}"
+      SLOW_MS: "${SLOW_MS:-5000}"
+      WEBHOOK_URL: "${WEBHOOK_URL:-http://proposals-api:8000/api/webhooks/signature}"
+      WEBHOOK_SECRET: "${WEBHOOK_SECRET:-dev-webhook-secret}"
+      WEBHOOK_DELAY_MS: "${WEBHOOK_DELAY_MS:-2000}"
+
   mailpit:
     image: axllent/mailpit:latest
     ports:
