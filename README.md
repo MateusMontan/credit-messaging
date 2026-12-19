@@ -86,7 +86,7 @@ Ainda serão registradas: por que Outbox, por que DLQ, por que idempotência, e 
 - [x] **Etapa 2A** - Laravel 12 no Docker e suíte de testes rodando no banco `proposals_test`
 - [x] **Etapa 2B** - Model, migration, factory e endpoint de criar proposta (primeiro TDD)
 - [x] **Etapa 2C** - CI no GitHub Actions com badge de status
-- [ ] **Etapa 3** - Aprovar proposta grava na outbox na mesma transação (TDD)
+- [x] **Etapa 3** - Aprovar proposta grava na outbox na mesma transação (TDD)
 - [ ] **Etapa 4** - Interface de publisher, relay da outbox e RabbitMQ
 - [ ] **Etapa 5** - Consumers e idempotência (TDD)
 - [ ] **Etapa 6** - Mock do parceiro, retry com backoff e DLQ

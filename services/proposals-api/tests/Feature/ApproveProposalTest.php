@@ -39,6 +39,32 @@ class ApproveProposalTest extends TestCase
         );
     }
 
+    public function test_approving_twice_returns_conflict_and_does_not_duplicate_the_event(): void
+    {
+        $proposal = Proposal::factory()->create();
+
+        $this->postJson("/api/proposals/{$proposal->id}/approve")->assertOk();
+        $this->postJson("/api/proposals/{$proposal->id}/approve")->assertStatus(409);
+
+        $this->assertDatabaseCount('outbox', 1);
+    }
+
+    public function test_an_already_approved_proposal_cannot_be_approved_again(): void
+    {
+        $proposal = Proposal::factory()->approved()->create();
+
+        $this->postJson("/api/proposals/{$proposal->id}/approve")->assertStatus(409);
+
+        $this->assertDatabaseCount('outbox', 0);
+    }
+
+    public function test_approving_an_unknown_proposal_returns_not_found(): void
+    {
+        $this->postJson('/api/proposals/999999/approve')->assertNotFound();
+
+        $this->assertDatabaseCount('outbox', 0);
+    }
+
     public function test_proposal_stays_pending_when_the_outbox_write_fails(): void
     {
         $proposal = Proposal::factory()->create();
