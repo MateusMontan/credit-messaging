@@ -144,6 +144,7 @@ async function main() {
   const unpublished = Number(mysql('SELECT COUNT(*) FROM proposals.outbox WHERE published_at IS NULL'));
   const depths = await queueDepths();
   const dlq = Object.entries(depths).filter(([q]) => q.endsWith('.dlq'));
+  const signatureDlq = depths['signature.q.dlq'] ?? 0;
   const dlqTotal = dlq.reduce((s, [, n]) => s + n, 0);
   const emails = (await mailCount()) - before.mails;
   const pdfs = pdfCount(from, to);
@@ -156,7 +157,10 @@ async function main() {
     ['contratos PDF gerados', pdfs, expected],
     ['e-mails enviados (sem duplicar)', emails, expected],
     ['eventos de auditoria no MongoDB', audit, expected],
-    ['assinadas pelo webhook', signed, expected - dlq.filter(([q]) => q === 'signature.q.dlq').reduce((s, [, n]) => s + n, 0)],
+    // Uma proposta pode estar assinada E na DLQ: o parceiro registrou a assinatura numa chamada
+    // lenta (timeout do cliente) e mandou o webhook, mas as 5 tentativas do consumer falharam.
+    // O que nao pode acontecer e uma proposta sem assinatura e fora da DLQ (mensagem perdida).
+    ['assinadas ou na DLQ (nenhuma perdida)', Math.min(expected, signed + signatureDlq), expected],
   ];
   console.log('\n=== RESULTADO ===');
   let ok = failed === 0;
@@ -166,7 +170,8 @@ async function main() {
     console.log(`${pass ? 'OK  ' : 'FALHA'} ${name}: ${got} (esperado ${want})`);
   }
   console.log(`DLQs: ${dlqTotal} mensagem(ns) ${JSON.stringify(Object.fromEntries(dlq.filter(([, n]) => n > 0)))}`);
-  console.log('  (esperado quando o parceiro falha 30%: ~0,24% das assinaturas esgotam as 5 tentativas;');
+  console.log(`assinadas pelo webhook: ${signed} de ${expected}`);
+  console.log('  (com o parceiro falhando 30% e lento 10%, algumas assinaturas esgotam as 5 tentativas;');
   console.log('   reprocesse com POST /api/dlq/signature.q/reprocess)');
   if (duplicatesOk !== null) {
     ok &&= duplicatesOk;
