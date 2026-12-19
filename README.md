@@ -148,8 +148,12 @@ As decisões ficam registradas como ADRs em [docs/adr](docs/adr):
 - [0003 - MySQL como banco de testes](docs/adr/0003-mysql-como-banco-de-testes.md)
 - [0004 - Laravel 12 em vez de Laravel 11](docs/adr/0004-laravel-12-em-vez-de-11.md)
 - [0005 - SNS + SQS como segundo broker](docs/adr/0005-sns-sqs-no-lugar-do-rabbitmq.md)
+- [0006 - Outbox transacional](docs/adr/0006-outbox-transacional.md)
+- [0007 - Idempotência dos consumers](docs/adr/0007-idempotencia-dos-consumers.md)
+- [0008 - Retry com backoff exponencial e DLQ](docs/adr/0008-retry-com-backoff-e-dlq.md)
+- [0009 - Quando escolher RabbitMQ, SQS ou Kafka](docs/adr/0009-escolha-do-broker.md)
 
-Ainda serão registradas: por que Outbox, por que DLQ, por que idempotência, e quando escolher Kafka em vez de RabbitMQ ou SQS.
+Os ADRs 0006 a 0009 explicam o *porquê* dos padrões centrais do projeto; vale lê-los antes do código. A parte do Kafka no ADR 0009 é análise e será revisada na Fase 3.
 
 ## Roadmap
 
