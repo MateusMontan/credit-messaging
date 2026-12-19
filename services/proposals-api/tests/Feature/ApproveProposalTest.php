@@ -1,0 +1,39 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Proposal;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+class ApproveProposalTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_approving_a_proposal_changes_its_status_and_records_an_outbox_event(): void
+    {
+        $proposal = Proposal::factory()->create();
+
+        $this->postJson("/api/proposals/{$proposal->id}/approve")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'approved');
+
+        $this->assertDatabaseHas('proposals', [
+            'id' => $proposal->id,
+            'status' => 'approved',
+        ]);
+
+        $this->assertDatabaseCount('outbox', 1);
+
+        $event = DB::table('outbox')->first();
+
+        $this->assertSame('proposta.aprovada', $event->event_type);
+        $this->assertNull($event->published_at);
+        $this->assertNotEmpty($event->message_id);
+        $this->assertSame(
+            $proposal->id,
+            json_decode($event->payload, true)['proposal_id'],
+        );
+    }
+}
