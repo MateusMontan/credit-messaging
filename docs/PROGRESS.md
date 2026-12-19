@@ -3,7 +3,7 @@
 > Arquivo de retomada. Se a sessao de desenvolvimento acabar no meio do caminho,
 > o que esta marcado como feito ja esta na `main` ou em PR aberto; o resto segue o roadmap do README.
 
-Ultima atualizacao: 2026-12-19 15:05 (horario local).
+Ultima atualizacao: 2026-12-19 (Fase 3 na branch).
 
 ## Estado por etapa
 
@@ -15,8 +15,9 @@ Ultima atualizacao: 2026-12-19 15:05 (horario local).
 | 6b - retry, backoff, DLQ, consumer de assinatura | feita e na `main` | PR 6 |
 | 7 - webhook de assinatura | feita e na `main` | PR 6 |
 | 9 - cobertura, carga, README final | feita e na `main` | PR 7 |
-| Fase 2 - SNS + SQS (LocalStack) | feita, na branch, **sem PR** | `feat/fase-2-sns-sqs` |
-| Fase 3 - Kafka (Redpanda) | pendente | |
+| Fase 2 - SNS + SQS (LocalStack) | feita e na `main` | PR 8 |
+| ADRs 0006 a 0009 | feitos e na `main` | PR 9 |
+| Fase 3 - Kafka (Redpanda) | feita, na branch | `feat/fase-3-kafka` |
 
 ## Como retomar
 

@@ -5,7 +5,7 @@
 
 Projeto de estudo para aprender **mensageria na prática**: uma plataforma de propostas de crédito em que a aprovação de uma proposta dispara vários processos assíncronos e resilientes (contrato em PDF, assinatura digital, e-mail, auditoria e webhook do parceiro).
 
-> Status: **Fase 1 (RabbitMQ) e Fase 2 (SNS + SQS no LocalStack) concluídas**; a Fase 3 (Kafka) ainda é plano. Veja o [Roadmap](#roadmap).
+> Status: **Fases 1 (RabbitMQ), 2 (SNS + SQS no LocalStack) e 3 (auditoria em Kafka/Redpanda) concluídas**. Veja o [Roadmap](#roadmap).
 
 ## Visão geral
 
@@ -49,7 +49,7 @@ Mais detalhes do fluxo em [docs/architecture.md](docs/architecture.md).
 | PDF do contrato | dompdf |
 | E-mail em desenvolvimento | Mailpit |
 | Broker (fase 2) | SNS + SQS (LocalStack 3.8.1, `aws-sdk-php`) |
-| Fase 3 (opcional) | Kafka (Redpanda) |
+| Auditoria (fase 3) | Kafka via Redpanda, `kafkajs`, publicação pelo HTTP Proxy |
 
 ## Como rodar
 
@@ -139,6 +139,22 @@ docker compose run --rm proposals-api php artisan consumer:run contract --idle=3
 
 O comando `consumer:run`, o relay, o endpoint de reprocessar DLQ e o `audit-consumer` seguem o driver. Para voltar à Fase 1, basta remover a variável. O que mudou e o que foi reaproveitado está no [ADR 0005](docs/adr/0005-sns-sqs-no-lugar-do-rabbitmq.md); para ver o código novo em relação à Fase 1: `git diff fase-1-rabbitmq main -- services`.
 
+## Fase 3: auditoria em Kafka
+
+A auditoria pode ler de um tópico Kafka (Redpanda) em vez da fila do broker. O fluxo de aprovação continua no RabbitMQ (ou SNS + SQS); o relay publica cada evento também no tópico `proposals.audit`.
+
+```bash
+export AUDIT_SINK=kafka                 # PowerShell: $env:AUDIT_SINK = "kafka"
+docker compose up -d --build            # sobe o Redpanda e cria o tópico (redpanda-init)
+docker compose run --rm proposals-api php artisan outbox:relay --once
+
+# releitura: um grupo novo lê o tópico desde o início, sem duplicar no MongoDB
+docker compose run --rm -e KAFKA_AUDIT_GROUP=audit-replay audit-consumer
+docker compose exec redpanda rpk group describe audit-replay
+```
+
+O que mudou, o que o Kafka não traz pronto (retry, DLQ) e o que **não** foi verificado está no [ADR 0010](docs/adr/0010-auditoria-em-kafka.md). Com `AUDIT_SINK=kafka`, a fila de auditoria do broker continua recebendo eventos sem consumidor.
+
 ## Decisões técnicas
 
 As decisões ficam registradas como ADRs em [docs/adr](docs/adr):
@@ -152,8 +168,9 @@ As decisões ficam registradas como ADRs em [docs/adr](docs/adr):
 - [0007 - Idempotência dos consumers](docs/adr/0007-idempotencia-dos-consumers.md)
 - [0008 - Retry com backoff exponencial e DLQ](docs/adr/0008-retry-com-backoff-e-dlq.md)
 - [0009 - Quando escolher RabbitMQ, SQS ou Kafka](docs/adr/0009-escolha-do-broker.md)
+- [0010 - Auditoria em Kafka (Redpanda)](docs/adr/0010-auditoria-em-kafka.md)
 
-Os ADRs 0006 a 0009 explicam o *porquê* dos padrões centrais do projeto; vale lê-los antes do código. A parte do Kafka no ADR 0009 é análise e será revisada na Fase 3.
+Os ADRs 0006 a 0010 explicam o *porquê* dos padrões centrais do projeto; vale lê-los antes do código.
 
 ## Roadmap
 
@@ -169,7 +186,7 @@ Os ADRs 0006 a 0009 explicam o *porquê* dos padrões centrais do projeto; vale 
 - [x] **Etapa 8** - Consumer de auditoria em NestJS com MongoDB
 - [x] **Etapa 9** - Cobertura de código, script de carga (1.000 propostas) e README final
 - [x] **Fase 2** - SNS + SQS (LocalStack) como segundo broker, escolhido por `MESSAGING_DRIVER` (a publicação troca só por configuração; o consumo foi reescrito, veja o [ADR 0005](docs/adr/0005-sns-sqs-no-lugar-do-rabbitmq.md))
-- [ ] **Fase 3** - Auditoria em Kafka (Redpanda)
+- [x] **Fase 3** - Auditoria em Kafka (Redpanda): tópico com 3 partições, retry em processo, DLQ em tópico e releitura por grupo novo (veja o [ADR 0010](docs/adr/0010-auditoria-em-kafka.md))
 
 ## Testes
 
@@ -226,5 +243,6 @@ Esses números vêm de uma máquina local com o Docker Desktop no Windows e de u
 - **Falha no meio do efeito:** se o consumer morrer durante o efeito (por exemplo, `kill -9`), a chave de idempotência fica até o TTL (24 h), e a mensagem reentregue é tratada como duplicada. Evitar isso exigiria gravar o resultado do efeito na mesma transação do banco.
 - **Assinatura e DLQ:** o timeout do cliente (3 s) é menor que a lentidão simulada do parceiro (5 s). Uma proposta pode ficar assinada pelo webhook e, mesmo assim, ter a mensagem na DLQ. Reprocessar é inofensivo por causa da idempotência.
 - **Fase 2 só no LocalStack:** *filter policy*, redrive e visibility timeout foram verificados no LocalStack, não na AWS; os testes dessa camada são de integração e não rodam no CI.
+- **Fase 3 em escala mínima:** o Kafka foi verificado com poucas mensagens e um nó; não houve teste de carga, de rebalanceamento nem de replicação. Os testes de integração do publicador/consumidor contra o Redpanda não existem; só testes unitários rodam no CI.
 - **CI:** roda a suíte padrão da API (com cobertura mínima) e o consumer de auditoria. Não roda os testes de integração nem os do mock do parceiro.
 - **Servidor de desenvolvimento:** a API usa `php artisan serve`, que atende uma requisição por vez; os números da carga refletem isso.

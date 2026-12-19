@@ -1,6 +1,6 @@
 # 0009 - Quando escolher RabbitMQ, SQS ou Kafka
 
-**Status:** aceita (a parte do Kafka é análise, não experiência: a Fase 3 ainda não foi feita)
+**Status:** aceita (a parte do Kafka foi revisada após a Fase 3, que o testou só na auditoria e em escala mínima; veja o [ADR 0010](0010-auditoria-em-kafka.md))
 
 ## Contexto
 
@@ -24,14 +24,14 @@ O mesmo problema, a mesma regra de negócio, dois brokers ([ADR 0005](0005-sns-s
 
 Para este projeto, o fluxo de aprovação (contrato, assinatura, e-mail) é **trabalho a executar**: RabbitMQ ou SQS atendem, e a escolha entre eles é operacional. Já a **auditoria** é um caso natural para Kafka, porque é um histórico que se quer reler e reprocessar, e é o que a Fase 3 vai explorar.
 
-## O que vale para o Kafka (conhecimento geral, ainda não verificado aqui)
+## O que vale para o Kafka (revisado na Fase 3)
 
 - É um **log particionado e retido**: a mensagem não some ao ser lida; cada consumer group guarda o seu offset e pode voltar atrás para reprocessar.
 - A ordem é garantida **por partição**, não global; a chave da mensagem decide a partição.
 - Não há ack por mensagem nem DLQ nativos: retry, backoff e mensagens venenosas precisam ser desenhados (tópicos de retry, tópico de DLQ).
 - Paralelismo é limitado pelo número de partições.
 
-Essas afirmações serão confirmadas ou corrigidas na Fase 3, e este ADR deve ser revisado com o que se aprender.
+Na Fase 3, com o Redpanda local, foram **confirmados**: a mensagem continua no tópico depois de lida; um grupo novo relê tudo desde o início; o offset é por grupo; não há ack por mensagem nem DLQ prontos (retry em processo e tópico DLQ foram construídos à mão). **Não foram verificados:** ordem por partição sob carga, paralelismo com várias partições e consumidores, rebalanceamento e replicação. Detalhes e limites no [ADR 0010](0010-auditoria-em-kafka.md).
 
 ## Consequências
 
