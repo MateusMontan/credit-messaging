@@ -86,8 +86,8 @@ Ainda serão registradas: por que Outbox, por que DLQ, por que idempotência, e 
 - [x] **Etapa 2A** - Laravel 12 no Docker e suíte de testes rodando no banco `proposals_test`
 - [x] **Etapa 2B** - Model, migration, factory e endpoint de criar proposta (primeiro TDD)
 - [x] **Etapa 2C** - CI no GitHub Actions com badge de status
-- [ ] **Etapa 3** - Aprovar proposta grava na outbox na mesma transação (TDD)
-- [ ] **Etapa 4** - Interface de publisher, relay da outbox e RabbitMQ
+- [x] **Etapa 3** - Aprovar proposta grava na outbox na mesma transação (TDD)
+- [x] **Etapa 4** - Interface de publisher, relay da outbox e RabbitMQ
 - [ ] **Etapa 5** - Consumers e idempotência (TDD)
 - [ ] **Etapa 6** - Mock do parceiro, retry com backoff e DLQ
 - [ ] **Etapa 7** - Webhook de assinatura
@@ -102,6 +102,22 @@ Para rodar a suíte da API (usa o banco `proposals_test`, com o MySQL no ar):
 
 ```bash
 docker compose run --rm proposals-api php artisan test
+```
+
+Os testes de integração, que usam o RabbitMQ real, ficam no grupo `integration` e **não** rodam na suíte padrão nem no CI (por enquanto). Com o RabbitMQ no ar:
+
+```bash
+docker compose run --rm proposals-api php artisan test --group=integration
+```
+
+Eles usam as mesmas filas do ambiente de desenvolvimento e as esvaziam ao terminar.
+
+Para ver o fluxo completo (API → outbox → RabbitMQ):
+
+```bash
+docker compose run --rm proposals-api php artisan migrate
+docker compose run --rm proposals-api php artisan rabbitmq:setup
+docker compose run --rm proposals-api php artisan outbox:relay        # loop; --once publica e encerra
 ```
 
 A estratégia de testes (PHPUnit, TDD, `Unit` contra `Feature`, fakes do Laravel, grupo `integration` com RabbitMQ real e cobertura) será documentada aqui conforme as etapas avançarem.
