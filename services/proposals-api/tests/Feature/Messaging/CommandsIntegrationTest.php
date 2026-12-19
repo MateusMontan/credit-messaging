@@ -3,6 +3,7 @@
 namespace Tests\Feature\Messaging;
 
 use App\Contracts\EventPublisher;
+use App\Messaging\Kafka\CompositeEventPublisher;
 use App\Messaging\RabbitMq\AmqpEventPublisher;
 use App\Messaging\RabbitMq\DeadLetterReprocessor;
 use App\Messaging\Sns\SnsEventPublisher;
@@ -61,5 +62,12 @@ class CommandsIntegrationTest extends TestCase
         config(['messaging.driver' => 'sns', 'messaging.sns.prefix' => 'it-']);
 
         $this->assertInstanceOf(SnsEventPublisher::class, $this->app->make(EventPublisher::class));
+    }
+
+    public function test_the_kafka_audit_sink_adds_a_second_publisher_next_to_the_broker(): void
+    {
+        config(['messaging.audit_sink' => 'kafka']);
+
+        $this->assertInstanceOf(CompositeEventPublisher::class, $this->app->make(EventPublisher::class));
     }
 }
