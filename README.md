@@ -1,5 +1,7 @@
 # credit-messaging
 
+[![proposals-api](https://github.com/MateusMontan/credit-messaging/actions/workflows/proposals-api.yml/badge.svg)](https://github.com/MateusMontan/credit-messaging/actions/workflows/proposals-api.yml)
+
 Projeto de estudo para aprender **mensageria na prática**: uma plataforma de propostas de crédito em que a aprovação de uma proposta dispara vários processos assíncronos e resilientes (contrato em PDF, assinatura digital, e-mail, auditoria e webhook do parceiro).
 
 > Status: **em construção**, etapa a etapa. A seção [Roadmap](#roadmap) mostra o que já existe e o que ainda é plano.
@@ -82,8 +84,8 @@ Ainda serão registradas: por que Outbox, por que DLQ, por que idempotência, e 
 
 - [x] **Etapa 1** - Infraestrutura no Docker Compose (MySQL, Redis, RabbitMQ, MongoDB, Mailpit) e banco de testes separado
 - [x] **Etapa 2A** - Laravel 12 no Docker e suíte de testes rodando no banco `proposals_test`
-- [ ] **Etapa 2B** - Model, migration, factory e endpoint de criar proposta (primeiro TDD)
-- [ ] **Etapa 2C** - CI no GitHub Actions com badge de status
+- [x] **Etapa 2B** - Model, migration, factory e endpoint de criar proposta (primeiro TDD)
+- [x] **Etapa 2C** - CI no GitHub Actions com badge de status
 - [ ] **Etapa 3** - Aprovar proposta grava na outbox na mesma transação (TDD)
 - [ ] **Etapa 4** - Interface de publisher, relay da outbox e RabbitMQ
 - [ ] **Etapa 5** - Consumers e idempotência (TDD)
