@@ -5,7 +5,7 @@
 
 Projeto de estudo para aprender **mensageria na prática**: uma plataforma de propostas de crédito em que a aprovação de uma proposta dispara vários processos assíncronos e resilientes (contrato em PDF, assinatura digital, e-mail, auditoria e webhook do parceiro).
 
-> Status: **Fase 1 (RabbitMQ) concluída**. As fases 2 (SNS + SQS) e 3 (Kafka) ainda são plano. Veja o [Roadmap](#roadmap).
+> Status: **Fase 1 (RabbitMQ) e Fase 2 (SNS + SQS no LocalStack) concluídas**; a Fase 3 (Kafka) ainda é plano. Veja o [Roadmap](#roadmap).
 
 ## Visão geral
 
@@ -48,7 +48,7 @@ Mais detalhes do fluxo em [docs/architecture.md](docs/architecture.md).
 | Auditoria | MongoDB 7 |
 | PDF do contrato | dompdf |
 | E-mail em desenvolvimento | Mailpit |
-| Fase 2 | SNS + SQS (LocalStack) |
+| Broker (fase 2) | SNS + SQS (LocalStack 3.8.1, `aws-sdk-php`) |
 | Fase 3 (opcional) | Kafka (Redpanda) |
 
 ## Como rodar
@@ -125,6 +125,20 @@ Siga o caminho de uma proposta aprovada, nesta ordem:
 
 Os testes contam a mesma história e são a melhor documentação do comportamento esperado: comece por [`ApproveProposalTest`](services/proposals-api/tests/Feature/ApproveProposalTest.php) e [`ConsumerRunnerTest`](services/proposals-api/tests/Unit/ConsumerRunnerTest.php).
 
+## Fase 2: trocando o broker
+
+O mesmo fluxo roda sobre SNS + SQS, sem RabbitMQ no caminho. Os dois brokers convivem no código e a escolha é a variável `MESSAGING_DRIVER`:
+
+```bash
+export MESSAGING_DRIVER=sns            # PowerShell: $env:MESSAGING_DRIVER = "sns"
+docker compose up -d --build           # sobe também o LocalStack
+docker compose run --rm proposals-api php artisan sns:setup     # tópico, filas, DLQs e assinaturas
+docker compose run --rm proposals-api php artisan outbox:relay --once
+docker compose run --rm proposals-api php artisan consumer:run contract --idle=30
+```
+
+O comando `consumer:run`, o relay, o endpoint de reprocessar DLQ e o `audit-consumer` seguem o driver. Para voltar à Fase 1, basta remover a variável. O que mudou e o que foi reaproveitado está no [ADR 0005](docs/adr/0005-sns-sqs-no-lugar-do-rabbitmq.md); para ver o código novo em relação à Fase 1: `git diff fase-1-rabbitmq main -- services`.
+
 ## Decisões técnicas
 
 As decisões ficam registradas como ADRs em [docs/adr](docs/adr):
@@ -133,6 +147,7 @@ As decisões ficam registradas como ADRs em [docs/adr](docs/adr):
 - [0002 - Consumers com php-amqplib em vez de Laravel Queues](docs/adr/0002-php-amqplib-em-vez-de-laravel-queues.md)
 - [0003 - MySQL como banco de testes](docs/adr/0003-mysql-como-banco-de-testes.md)
 - [0004 - Laravel 12 em vez de Laravel 11](docs/adr/0004-laravel-12-em-vez-de-11.md)
+- [0005 - SNS + SQS como segundo broker](docs/adr/0005-sns-sqs-no-lugar-do-rabbitmq.md)
 
 Ainda serão registradas: por que Outbox, por que DLQ, por que idempotência, e quando escolher Kafka em vez de RabbitMQ ou SQS.
 
@@ -149,7 +164,7 @@ Ainda serão registradas: por que Outbox, por que DLQ, por que idempotência, e 
 - [x] **Etapa 7** - Webhook de assinatura
 - [x] **Etapa 8** - Consumer de auditoria em NestJS com MongoDB
 - [x] **Etapa 9** - Cobertura de código, script de carga (1.000 propostas) e README final
-- [ ] **Fase 2** - Trocar RabbitMQ por SNS + SQS (LocalStack), só por configuração
+- [x] **Fase 2** - SNS + SQS (LocalStack) como segundo broker, escolhido por `MESSAGING_DRIVER` (a publicação troca só por configuração; o consumo foi reescrito, veja o [ADR 0005](docs/adr/0005-sns-sqs-no-lugar-do-rabbitmq.md))
 - [ ] **Fase 3** - Auditoria em Kafka (Redpanda)
 
 ## Testes
@@ -199,10 +214,13 @@ Nenhuma mensagem se perdeu: toda proposta ficou assinada ou com a mensagem na DL
 Esses números vêm de uma máquina local com o Docker Desktop no Windows e de um servidor de desenvolvimento de uma requisição por vez; não servem como medida de capacidade, só como prova de que os efeitos acontecem exatamente uma vez sob carga.
 
 
+**Mesma carga na Fase 2** (`MESSAGING_DRIVER=sns`, 300 propostas, 15:26 a 15:33): 300 aprovadas, 300 PDFs, 300 e-mails sem duplicar, 300 eventos de auditoria, 298 assinadas pelo webhook e 5 mensagens na DLQ de assinatura; a reentrega de 50 eventos não duplicou e-mails. Nenhuma mensagem se perdeu. O consumer de assinatura processou 523 mensagens para 300 propostas (retries pelo *visibility timeout*). É uma amostra menor que a da Fase 1 (300 contra 1.000), então as taxas de DLQ (1,7% e 1,1%) não permitem concluir que um broker é melhor que o outro.
+
 ## Limitações conhecidas
 
 - **Concorrência não testada de verdade:** o `lockForUpdate` da aprovação e o `SKIP LOCKED` do relay estão no código, mas nenhum teste roda duas requisições ao mesmo tempo.
 - **Falha no meio do efeito:** se o consumer morrer durante o efeito (por exemplo, `kill -9`), a chave de idempotência fica até o TTL (24 h), e a mensagem reentregue é tratada como duplicada. Evitar isso exigiria gravar o resultado do efeito na mesma transação do banco.
 - **Assinatura e DLQ:** o timeout do cliente (3 s) é menor que a lentidão simulada do parceiro (5 s). Uma proposta pode ficar assinada pelo webhook e, mesmo assim, ter a mensagem na DLQ. Reprocessar é inofensivo por causa da idempotência.
+- **Fase 2 só no LocalStack:** *filter policy*, redrive e visibility timeout foram verificados no LocalStack, não na AWS; os testes dessa camada são de integração e não rodam no CI.
 - **CI:** roda a suíte padrão da API (com cobertura mínima) e o consumer de auditoria. Não roda os testes de integração nem os do mock do parceiro.
 - **Servidor de desenvolvimento:** a API usa `php artisan serve`, que atende uma requisição por vez; os números da carga refletem isso.

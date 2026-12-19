@@ -14,8 +14,8 @@ Ultima atualizacao: 2026-12-19 15:05 (horario local).
 | 8 - auditoria NestJS + MongoDB | feita e na `main` | PR 5 (CI verde) |
 | 6b - retry, backoff, DLQ, consumer de assinatura | feita e na `main` | PR 6 |
 | 7 - webhook de assinatura | feita e na `main` | PR 6 |
-| 9 - cobertura, carga, README final | feita, na branch, **sem PR** | `feat/etapa-9-cobertura-carga-readme` |
-| Fase 2 - SNS/SQS (LocalStack) | pendente | |
+| 9 - cobertura, carga, README final | feita e na `main` | PR 7 |
+| Fase 2 - SNS + SQS (LocalStack) | feita, na branch, **sem PR** | `feat/fase-2-sns-sqs` |
 | Fase 3 - Kafka (Redpanda) | pendente | |
 
 ## Como retomar

@@ -5,6 +5,7 @@ namespace Tests\Feature\Messaging;
 use App\Contracts\EventPublisher;
 use App\Messaging\RabbitMq\AmqpEventPublisher;
 use App\Messaging\RabbitMq\DeadLetterReprocessor;
+use App\Messaging\Sns\SnsEventPublisher;
 use PHPUnit\Framework\Attributes\Group;
 use Tests\TestCase;
 
@@ -34,5 +35,31 @@ class CommandsIntegrationTest extends TestCase
     {
         $this->assertInstanceOf(AmqpEventPublisher::class, $this->app->make(EventPublisher::class));
         $this->assertInstanceOf(DeadLetterReprocessor::class, $this->app->make(DeadLetterReprocessor::class));
+    }
+
+    public function test_sns_setup_declares_the_sns_and_sqs_topology(): void
+    {
+        config(['messaging.sns.prefix' => 'it-']);
+
+        $this->artisan('sns:setup')
+            ->expectsOutputToContain('Topologia SNS + SQS declarada: contract.q, signature.q, notification.q, audit.q')
+            ->assertSuccessful();
+    }
+
+    public function test_consumer_run_reads_from_sqs_when_the_driver_is_sns(): void
+    {
+        config(['messaging.driver' => 'sns', 'messaging.sns.prefix' => 'it-']);
+        $this->artisan('sns:setup')->assertSuccessful();
+
+        $this->artisan('consumer:run', ['name' => 'notification', '--idle' => 2])
+            ->expectsOutputToContain('0 mensagem(ns) processada(s)')
+            ->assertSuccessful();
+    }
+
+    public function test_the_publisher_binding_follows_the_driver(): void
+    {
+        config(['messaging.driver' => 'sns', 'messaging.sns.prefix' => 'it-']);
+
+        $this->assertInstanceOf(SnsEventPublisher::class, $this->app->make(EventPublisher::class));
     }
 }

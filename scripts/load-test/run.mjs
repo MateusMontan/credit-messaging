@@ -8,6 +8,7 @@
 //   docker compose run --rm proposals-api php artisan migrate
 //   docker compose run --rm proposals-api php artisan rabbitmq:setup
 //
+// Para a fase 2, exporte MESSAGING_DRIVER=sns (e rode `php artisan sns:setup` antes).
 // Uso: node scripts/load-test/run.mjs [--count=1000] [--concurrency=10] [--duplicates=100]
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
@@ -19,6 +20,7 @@ const args = Object.fromEntries(
 const COUNT = Number(args.count ?? 1000);
 const CONCURRENCY = Number(args.concurrency ?? 10);
 const DUPLICATES = Number(args.duplicates ?? 100);
+const DRIVER = process.env.MESSAGING_DRIVER ?? 'rabbitmq'; // rabbitmq (fase 1) ou sns (fase 2)
 const API = process.env.API_URL ?? 'http://localhost:8000';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://localhost:8025';
 const RABBIT = process.env.RABBITMQ_API ?? 'http://localhost:15672';
@@ -41,6 +43,19 @@ const mongoCount = () =>
     '--quiet', '--eval', 'db.getSiblingDB("audit").audit_events.countDocuments()'));
 const mailCount = async () => (await (await fetch(`${MAILPIT}/api/v1/messages?limit=1`)).json()).total;
 async function queueDepths() {
+  if (DRIVER === 'sns') {
+    // fase 2: profundidade das DLQs do SQS, lida de dentro do LocalStack
+    const depths = {};
+    for (const name of ['contract', 'signature', 'notification', 'audit']) {
+      depths[`${name}.q.dlq`] = Number(
+        compose('exec', '-T', 'localstack', 'awslocal', 'sqs', 'get-queue-attributes',
+          '--queue-url', `http://localhost:4566/000000000000/${name}-q-dlq`,
+          '--attribute-names', 'ApproximateNumberOfMessages',
+          '--query', 'Attributes.ApproximateNumberOfMessages', '--output', 'text'),
+      );
+    }
+    return depths;
+  }
   const auth = 'Basic ' + Buffer.from('guest:guest').toString('base64');
   const qs = await (await fetch(`${RABBIT}/api/queues`, { headers: { Authorization: auth } })).json();
   return Object.fromEntries(qs.map((q) => [q.name, q.messages]));
@@ -115,7 +130,7 @@ async function main() {
   log(`API: ${ids.length} aprovadas, ${failed} falhas, ${((tApi - t0) / 1000).toFixed(1)} s (${(ids.length / ((tApi - t0) / 1000)).toFixed(1)}/s)`);
 
   // 2) relay: da outbox para o RabbitMQ
-  log('publicando a outbox no RabbitMQ...');
+  log('publicando a outbox no broker...');
   log(artisan('outbox:relay', '--once', `--batch=${COUNT * 2}`).split('\n').pop());
   const tRelay = performance.now();
 
