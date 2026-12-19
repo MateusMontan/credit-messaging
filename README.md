@@ -1,14 +1,15 @@
 # credit-messaging
 
 [![proposals-api](https://github.com/MateusMontan/credit-messaging/actions/workflows/proposals-api.yml/badge.svg)](https://github.com/MateusMontan/credit-messaging/actions/workflows/proposals-api.yml)
+[![audit-consumer](https://github.com/MateusMontan/credit-messaging/actions/workflows/audit-consumer.yml/badge.svg)](https://github.com/MateusMontan/credit-messaging/actions/workflows/audit-consumer.yml)
 
 Projeto de estudo para aprender **mensageria na prática**: uma plataforma de propostas de crédito em que a aprovação de uma proposta dispara vários processos assíncronos e resilientes (contrato em PDF, assinatura digital, e-mail, auditoria e webhook do parceiro).
 
-> Status: **em construção**, etapa a etapa. A seção [Roadmap](#roadmap) mostra o que já existe e o que ainda é plano.
+> Status: **Fase 1 (RabbitMQ) concluída**. As fases 2 (SNS + SQS) e 3 (Kafka) ainda são plano. Veja o [Roadmap](#roadmap).
 
 ## Visão geral
 
-Quando uma proposta é aprovada, a API grava o evento na tabela `outbox` **na mesma transação** da aprovação. Um worker publica o evento no broker, e cada processo consome da sua própria fila, com retry, backoff exponencial, DLQ e idempotência.
+Quando uma proposta é aprovada, a API grava o evento na tabela `outbox` **na mesma transação** da aprovação. Um relay publica o evento no broker, e cada processo consome da sua própria fila, com retry, backoff exponencial, DLQ e idempotência.
 
 ```mermaid
 flowchart LR
@@ -38,12 +39,14 @@ Mais detalhes do fluxo em [docs/architecture.md](docs/architecture.md).
 
 | Peça | Tecnologia |
 |---|---|
-| API e consumers principais | PHP 8.3, Laravel 12 |
-| Consumer de auditoria | Node.js, NestJS |
+| API e consumers principais | PHP 8.3, Laravel 12, `php-amqplib` |
+| Consumer de auditoria | Node.js 22, NestJS, `amqplib` |
+| Mock do parceiro | Node.js 22 (sem dependências) |
 | Banco relacional | MySQL 8.4 |
 | Broker (fase 1) | RabbitMQ 3.13 |
 | Idempotência | Redis 7 |
 | Auditoria | MongoDB 7 |
+| PDF do contrato | dompdf |
 | E-mail em desenvolvimento | Mailpit |
 | Fase 2 | SNS + SQS (LocalStack) |
 | Fase 3 (opcional) | Kafka (Redpanda) |
@@ -54,20 +57,73 @@ Pré-requisito: Docker Desktop com o engine rodando.
 
 ```bash
 cp .env.example .env
-docker compose up -d
-docker compose ps
+cp services/proposals-api/.env.example services/proposals-api/.env
 ```
+
+No `services/proposals-api/.env`, troque os valores para os do Docker Compose: `DB_CONNECTION=mysql`, `DB_HOST=mysql`, `DB_PORT=3306`, `DB_DATABASE=proposals`, `DB_USERNAME=app`, `DB_PASSWORD=app`, `REDIS_HOST=redis`, `MAIL_MAILER=smtp`, `MAIL_HOST=mailpit`, `MAIL_PORT=1025`. Depois gere a chave da aplicação e suba tudo:
+
+```bash
+docker compose run --rm proposals-api php artisan key:generate
+docker compose up -d
+docker compose run --rm proposals-api php artisan migrate
+docker compose run --rm proposals-api php artisan rabbitmq:setup
+```
+
+> Esse passo a passo foi montado a partir da configuração que roda no desenvolvimento; não foi testado a partir de um clone novo.
 
 | Serviço | Endereço |
 |---|---|
+| API Laravel | http://localhost:8000 |
 | Painel do RabbitMQ | http://localhost:15672 (`guest` / `guest`) |
 | Mailpit (e-mails) | http://localhost:8025 |
+| Mock do parceiro | http://localhost:4000 |
 | MySQL | `localhost:3306` (`app` / `app`, bancos `proposals` e `proposals_test`) |
 | Redis | `localhost:6379` |
 | MongoDB | `localhost:27017` |
-| API Laravel | http://localhost:8000 |
 
-As credenciais acima são de **desenvolvimento local**, definidas em `.env.example`.
+As credenciais acima são de **desenvolvimento local**, definidas em `.env.example`. As portas ficam abertas em todas as interfaces da máquina; em redes que você não controla, prefira `docker compose stop` quando não estiver usando.
+
+### Percorrendo o fluxo à mão
+
+```bash
+# 1. criar e aprovar uma proposta
+curl -X POST localhost:8000/api/proposals -H 'Content-Type: application/json' -H 'Accept: application/json' \
+  -d '{"customer_name":"Maria Silva","customer_document":"12345678909","customer_email":"maria@example.com","amount_cents":500000,"term_months":24}'
+curl -X POST localhost:8000/api/proposals/1/approve -H 'Accept: application/json'
+
+# 2. publicar a outbox no RabbitMQ (loop; --once publica e encerra)
+docker compose run --rm proposals-api php artisan outbox:relay --once
+
+# 3. rodar os consumers (cada um em seu terminal, ou com --max=1 --idle=30 para encerrar sozinho)
+docker compose run --rm proposals-api php artisan consumer:run contract       # PDF em storage/app/private/contracts
+docker compose run --rm proposals-api php artisan consumer:run notification   # e-mail no Mailpit
+docker compose run --rm proposals-api php artisan consumer:run signature      # chama o parceiro; o webhook volta pela API
+
+# 4. mensagens que esgotaram as 5 tentativas ficam em <fila>.dlq; para devolvê-las:
+curl -X POST localhost:8000/api/dlq/signature.q/reprocess
+```
+
+O consumer de auditoria (`audit-consumer`) já sobe com o `docker compose up -d` e grava no MongoDB.
+
+## Por onde estudar o código
+
+Siga o caminho de uma proposta aprovada, nesta ordem:
+
+| Passo | Arquivo | O que observar |
+|---|---|---|
+| 1. Aprovar | [`ProposalController::approve`](services/proposals-api/app/Http/Controllers/ProposalController.php) | `DB::transaction` com `lockForUpdate`: status e evento na outbox, ou nada |
+| 2. Publicar | [`OutboxRelay`](services/proposals-api/app/Messaging/OutboxRelay.php) | `FOR UPDATE SKIP LOCKED`, uma transação por evento |
+| 3. Enviar ao broker | [`AmqpEventPublisher`](services/proposals-api/app/Messaging/RabbitMq/AmqpEventPublisher.php) e [`Topology`](services/proposals-api/app/Messaging/RabbitMq/Topology.php) | confirms, `mandatory`, exchange topic, DLX e filas de retry |
+| 4. Consumir | [`ConsumerRunner`](services/proposals-api/app/Messaging/ConsumerRunner.php) | `ack` depois do efeito, retry em vez de `nack`, DLQ na 5ª falha |
+| 5. Não repetir | [`IdempotentExecutor`](services/proposals-api/app/Messaging/IdempotentExecutor.php) | chave `consumer:message_id` antes do efeito, liberada se falhar |
+| 6. Esperar entre tentativas | [`RetryPolicy`](services/proposals-api/app/Messaging/RetryPolicy.php) | backoff 2 s, 4 s, 8 s, 16 s por filas com TTL |
+| 7. Efeitos | [`app/Messaging/Handlers`](services/proposals-api/app/Messaging/Handlers) | contrato, e-mail e assinatura |
+| 8. Retorno do parceiro | [`SignatureWebhookController`](services/proposals-api/app/Http/Controllers/SignatureWebhookController.php) | HMAC do corpo cru, webhook que chega antes do consumer |
+| 9. Reprocessar | [`DeadLetterReprocessor`](services/proposals-api/app/Messaging/RabbitMq/DeadLetterReprocessor.php) | devolve a DLQ à fila original com o contador zerado |
+| 10. Auditoria | [`services/audit-consumer`](services/audit-consumer) | o mesmo padrão de consumer, em NestJS e MongoDB |
+| 11. Parceiro instável | [`services/partner-mock`](services/partner-mock) | falha, lentidão e webhook assinado configuráveis |
+
+Os testes contam a mesma história e são a melhor documentação do comportamento esperado: comece por [`ApproveProposalTest`](services/proposals-api/tests/Feature/ApproveProposalTest.php) e [`ConsumerRunnerTest`](services/proposals-api/tests/Unit/ConsumerRunnerTest.php).
 
 ## Decisões técnicas
 
@@ -92,36 +148,61 @@ Ainda serão registradas: por que Outbox, por que DLQ, por que idempotência, e 
 - [x] **Etapa 6** - Mock do parceiro, retry com backoff e DLQ
 - [x] **Etapa 7** - Webhook de assinatura
 - [x] **Etapa 8** - Consumer de auditoria em NestJS com MongoDB
-- [ ] **Etapa 9** - Cobertura de código, script de carga (1.000 propostas) e README final
+- [x] **Etapa 9** - Cobertura de código, script de carga (1.000 propostas) e README final
 - [ ] **Fase 2** - Trocar RabbitMQ por SNS + SQS (LocalStack), só por configuração
 - [ ] **Fase 3** - Auditoria em Kafka (Redpanda)
 
 ## Testes
 
-Para rodar a suíte da API (usa o banco `proposals_test`, com o MySQL no ar):
+A estratégia: **TDD** (teste vermelho, código mínimo, refatoração), com os testes `Unit` sem banco nem broker (canal AMQP falso, store de idempotência em memória) e os `Feature` contra o MySQL de testes (ADR 0003). Para verificar que um teste protege de verdade, vários foram conferidos **quebrando o código de propósito** (por exemplo, remover a transação da aprovação ou trocar `nack` por `ack`) e vendo o teste falhar.
 
 ```bash
+# suíte padrão (usa o banco proposals_test, com o MySQL no ar); é o que o CI roda
 docker compose run --rm proposals-api php artisan test
-```
 
-Os testes de integração, que usam o RabbitMQ real, ficam no grupo `integration` e **não** rodam na suíte padrão nem no CI (por enquanto). Com o RabbitMQ no ar:
-
-```bash
+# integração com RabbitMQ e Redis reais (grupo `integration`, fora do CI)
+# antes, pare o consumer de auditoria, que consumiria a audit.q dos testes: docker compose stop audit-consumer
 docker compose run --rm proposals-api php artisan test --group=integration
+
+# cobertura (pcov); todos os testes, incluindo integração
+docker compose run --rm proposals-api php artisan test --coverage --exclude-group=nenhum
 ```
 
-Eles usam as mesmas filas do ambiente de desenvolvimento e as esvaziam ao terminar.
+Os testes de integração usam as mesmas filas do ambiente de desenvolvimento e as esvaziam ao terminar. Por isso, não os rode com o `audit-consumer` ligado: ele consumiria as mensagens antes do teste ler a `audit.q`. O consumer de auditoria tem seus próprios testes (`npm test` em `services/audit-consumer`, Jest) e o mock do parceiro também (`node --test` em `services/partner-mock`).
 
-Para ver o fluxo completo (API → outbox → RabbitMQ):
+**Cobertura** (API Laravel): são 81 testes. A suíte padrão (67 testes, a que o CI roda) cobre 58,5% e o CI exige no mínimo 55%; com os 14 testes de integração, a cobertura chega a **92,6%**. O que ficou de fora é principalmente o laço em segundo plano do `outbox:relay` (37% desse comando) e ramos de erro de conexão.
+
+## Teste de carga
 
 ```bash
-docker compose run --rm proposals-api php artisan migrate
-docker compose run --rm proposals-api php artisan rabbitmq:setup
-docker compose run --rm proposals-api php artisan outbox:relay        # loop; --once publica e encerra
-docker compose run --rm proposals-api php artisan consumer:run contract       # PDF em storage/app/private/contracts
-docker compose run --rm proposals-api php artisan consumer:run notification   # e-mail no Mailpit (localhost:8025)
-docker compose run --rm proposals-api php artisan consumer:run signature      # chama o mock do parceiro; o webhook volta pela API
-curl -X POST localhost:8000/api/dlq/signature.q/reprocess                      # devolve a DLQ para a fila original
+docker compose up -d
+node scripts/load-test/run.mjs --count=1000 --concurrency=10 --duplicates=100
 ```
 
-A estratégia de testes (PHPUnit, TDD, `Unit` contra `Feature`, fakes do Laravel, grupo `integration` com RabbitMQ real e cobertura) será documentada aqui conforme as etapas avançarem.
+O script cria e aprova as propostas pela API, publica a outbox, roda os consumers e **confere se cada efeito aconteceu exatamente uma vez**: contratos PDF, e-mails, eventos de auditoria no MongoDB e assinaturas, com o parceiro falhando de verdade. No fim, ele reentrega propositalmente eventos já processados para provar que a idempotência evita duplicar e-mails.
+
+**Resultado de uma execução real** (1.000 propostas, 14:37 a 14:53, API com `php artisan serve` e parceiro com os padrões: falha 30%, lento 10%):
+
+| Verificação | Resultado |
+|---|---|
+| Propostas aprovadas | 1.000 de 1.000 |
+| Eventos da outbox ainda pendentes | 0 |
+| Contratos PDF gerados | 1.000 (um por proposta) |
+| E-mails enviados | 1.000, sem duplicar |
+| Eventos de auditoria no MongoDB | 1.000 |
+| Propostas assinadas pelo webhook | 995 |
+| Mensagens na `signature.q.dlq` | 11 (esgotaram as 5 tentativas) |
+| Reentrega de 100 eventos já processados | nenhum e-mail duplicado |
+
+Nenhuma mensagem se perdeu: toda proposta ficou assinada ou com a mensagem na DLQ. O consumer de assinatura processou 1.641 mensagens para 1.000 propostas, ou seja, as 641 a mais foram tentativas de retry, o que bate com um parceiro que falha 30% das vezes. Tempos: 294 s criando e aprovando (3,4 propostas/s), 22 s publicando a outbox e 574 s nos consumers, a maior parte esperando o backoff.
+
+Esses números vêm de uma máquina local com o Docker Desktop no Windows e de um servidor de desenvolvimento de uma requisição por vez; não servem como medida de capacidade, só como prova de que os efeitos acontecem exatamente uma vez sob carga.
+
+
+## Limitações conhecidas
+
+- **Concorrência não testada de verdade:** o `lockForUpdate` da aprovação e o `SKIP LOCKED` do relay estão no código, mas nenhum teste roda duas requisições ao mesmo tempo.
+- **Falha no meio do efeito:** se o consumer morrer durante o efeito (por exemplo, `kill -9`), a chave de idempotência fica até o TTL (24 h), e a mensagem reentregue é tratada como duplicada. Evitar isso exigiria gravar o resultado do efeito na mesma transação do banco.
+- **Assinatura e DLQ:** o timeout do cliente (3 s) é menor que a lentidão simulada do parceiro (5 s). Uma proposta pode ficar assinada pelo webhook e, mesmo assim, ter a mensagem na DLQ. Reprocessar é inofensivo por causa da idempotência.
+- **CI:** roda a suíte padrão da API (com cobertura mínima) e o consumer de auditoria. Não roda os testes de integração nem os do mock do parceiro.
+- **Servidor de desenvolvimento:** a API usa `php artisan serve`, que atende uma requisição por vez; os números da carga refletem isso.
