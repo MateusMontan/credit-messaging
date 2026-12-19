@@ -16,7 +16,6 @@ Ultima atualizacao: 2026-12-19 15:05 (horario local).
 | 7 - webhook de assinatura | feita e na `main` | PR 6 |
 | 9 - cobertura, carga, README final | feita e na `main` | PR 7 |
 | Fase 2 - SNS + SQS (LocalStack) | feita, na branch, **sem PR** | `feat/fase-2-sns-sqs` |
-| Fase 2 - SNS/SQS (LocalStack) | pendente | |
 | Fase 3 - Kafka (Redpanda) | pendente | |
 
 ## Como retomar
