@@ -46,6 +46,39 @@ services:
       timeout: 5s
       retries: 10
 
+  redpanda:
+    # Fase 3: Kafka-compativel, um binario so, sem ZooKeeper. 19092 = acesso do host; 9092 = rede do compose.
+    image: redpandadata/redpanda:v24.2.7
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=512M
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+      - --pandaproxy-addr=internal://0.0.0.0:8082
+      - --advertise-pandaproxy-addr=internal://redpanda:8082
+    ports:
+      - "19092:19092"   # Kafka (host)
+      - "18082:8082"    # HTTP Proxy (publicacao pelo PHP, sem extensao rdkafka)
+    volumes:
+      - redpanda_data:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -E 'Healthy:.+true' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redpanda-init:
+    # cria o topico da auditoria (3 particoes) e sai; repetir nao faz mal
+    image: redpandadata/redpanda:v24.2.7
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["rpk -X brokers=redpanda:9092 topic create proposals.audit -p 3 || true"]
+    depends_on:
+      redpanda: { condition: service_healthy }
+    restart: "no"
+
   mongo:
     image: mongo:7
     environment:
@@ -70,6 +103,8 @@ services:
     environment:
       MESSAGING_DRIVER: "${MESSAGING_DRIVER:-rabbitmq}"   # rabbitmq (fase 1) ou sns (fase 2)
       AWS_ENDPOINT: http://localstack:4566
+      AUDIT_SINK: "${AUDIT_SINK:-broker}"                 # broker (audit.q / audit-q) ou kafka (fase 3)
+      KAFKA_PROXY_URL: http://redpanda:8082
     depends_on:
       mysql: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -86,6 +121,10 @@ services:
       MESSAGING_DRIVER: "${MESSAGING_DRIVER:-rabbitmq}"
       AWS_ENDPOINT: http://localstack:4566
       SQS_AUDIT_QUEUE: audit-q
+      AUDIT_SINK: "${AUDIT_SINK:-broker}"
+      KAFKA_BROKERS: redpanda:9092
+      KAFKA_AUDIT_TOPIC: proposals.audit
+      KAFKA_AUDIT_GROUP: audit-consumer
     depends_on:
       rabbitmq: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -132,3 +171,4 @@ volumes:
   redis_data:
   rabbitmq_data:
   mongo_data:
+  redpanda_data:

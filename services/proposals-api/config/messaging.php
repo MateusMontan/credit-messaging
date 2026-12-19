@@ -7,6 +7,18 @@ return [
      */
     'driver' => env('MESSAGING_DRIVER', 'rabbitmq'),
 
+    /*
+     * Destino da auditoria (fase 3): "broker" = a fila audit do broker acima; "kafka" = alem do
+     * broker, cada evento tambem vai para um topico Kafka (Redpanda), de onde o audit-consumer le.
+     */
+    'audit_sink' => env('AUDIT_SINK', 'broker'),
+
+    'kafka' => [
+        // HTTP Proxy do Redpanda: evita instalar a extensao rdkafka no PHP
+        'proxy_url' => env('KAFKA_PROXY_URL', 'http://redpanda:8082'),
+        'topic' => env('KAFKA_AUDIT_TOPIC', 'proposals.audit'),
+    ],
+
     'sns' => [
         'endpoint' => env('AWS_ENDPOINT', 'http://localstack:4566'),
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
