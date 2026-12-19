@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+
+    'partner' => [
+        'url' => env('PARTNER_URL', 'http://partner-mock:4000'),
+        'timeout' => (int) env('PARTNER_TIMEOUT', 3),
+        'webhook_secret' => env('PARTNER_WEBHOOK_SECRET', 'dev-webhook-secret'),
+    ],
+
 ];

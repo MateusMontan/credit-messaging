@@ -8,3 +8,6 @@ build/
 *.log
 .phpunit.result.cache
 .DS_Store
+
+# worktrees de subagentes
+.claude/worktrees/
