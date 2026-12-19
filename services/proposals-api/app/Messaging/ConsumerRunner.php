@@ -7,6 +7,7 @@ use JsonException;
 use PhpAmqpLib\Channel\AMQPChannel;
 use PhpAmqpLib\Exception\AMQPTimeoutException;
 use PhpAmqpLib\Message\AMQPMessage;
+use PhpAmqpLib\Wire\AMQPTable;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Throwable;
@@ -15,8 +16,9 @@ use Throwable;
  * Le de uma fila, roda o handler com idempotencia e confirma ou rejeita a mensagem.
  *
  * - sucesso ou duplicada: ack
- * - handler falhou ou mensagem invalida: nack sem requeue, e a DLX leva para a DLQ.
- *   (o retry com backoff entra na etapa 6)
+ * - handler falhou: republica na fila de retry da tentativa (backoff exponencial) e da ack
+ *   no original; na 5a falha, nack sem requeue e a DLX leva para a DLQ
+ * - mensagem invalida: nack sem requeue direto (tentar de novo nao conserta)
  */
 class ConsumerRunner
 {
@@ -111,7 +113,7 @@ class ConsumerRunner
             );
         } catch (Throwable $e) {
             $this->logger->error("[{$this->consumer}] falha em {$messageId}: {$e->getMessage()}");
-            $message->nack(false);
+            $this->retryOrDeadLetter($message);
 
             return;
         }
@@ -121,6 +123,42 @@ class ConsumerRunner
         }
 
         $message->ack();
+    }
+
+    private function retryOrDeadLetter(AMQPMessage $message): void
+    {
+        $failures = $this->attemptsOf($message) + 1;
+        $retryQueue = RetryPolicy::retryQueueFor($this->queue, $failures);
+
+        if ($retryQueue === null) {
+            $this->logger->warning("[{$this->consumer}] esgotou as tentativas, indo para a DLQ");
+            $message->nack(false);
+
+            return;
+        }
+
+        $headers = $message->has('application_headers')
+            ? $message->get('application_headers')->getNativeData()
+            : [];
+        $headers['x-attempt'] = $failures;
+
+        $retry = new AMQPMessage($message->getBody(), array_merge(
+            $message->get_properties(),
+            ['application_headers' => new AMQPTable($headers)],
+        ));
+
+        // exchange padrao: a routing key e o nome da fila de retry
+        $this->channel->basic_publish($retry, '', $retryQueue);
+        $message->ack();
+    }
+
+    private function attemptsOf(AMQPMessage $message): int
+    {
+        if (! $message->has('application_headers')) {
+            return 0;
+        }
+
+        return (int) ($message->get('application_headers')->getNativeData()['x-attempt'] ?? 0);
     }
 
     /**

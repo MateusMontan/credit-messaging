@@ -56,7 +56,7 @@ class RabbitMqPublisherTest extends TestCase
 
     private function purgeQueues(): void
     {
-        foreach ([...Topology::queues(), ...Topology::deadLetterQueues()] as $queue) {
+        foreach ([...Topology::queues(), ...Topology::deadLetterQueues(), ...Topology::retryQueues()] as $queue) {
             $this->channel->queue_purge($queue);
         }
     }

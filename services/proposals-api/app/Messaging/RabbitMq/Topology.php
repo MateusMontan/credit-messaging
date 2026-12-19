@@ -2,6 +2,7 @@
 
 namespace App\Messaging\RabbitMq;
 
+use App\Messaging\RetryPolicy;
 use PhpAmqpLib\Channel\AMQPChannel;
 use PhpAmqpLib\Wire\AMQPTable;
 
@@ -43,6 +44,15 @@ final class Topology
         return array_map(fn (string $queue) => self::deadLetterQueueFor($queue), self::queues());
     }
 
+    /** @return array<int, string> */
+    public static function retryQueues(): array
+    {
+        return array_merge(...array_map(
+            fn (string $queue) => array_keys(RetryPolicy::retryQueuesFor($queue)),
+            self::queues(),
+        ));
+    }
+
     public static function deadLetterQueueFor(string $queue): string
     {
         return "{$queue}.dlq";
@@ -63,6 +73,15 @@ final class Topology
                 'x-dead-letter-exchange' => self::DEAD_LETTER_EXCHANGE,
                 'x-dead-letter-routing-key' => $queue,
             ]));
+
+            // Retry: sem consumidor; ao expirar o TTL volta para a fila original (exchange padrao)
+            foreach (RetryPolicy::retryQueuesFor($queue) as $retryQueue => $delayMs) {
+                $channel->queue_declare($retryQueue, false, true, false, false, false, new AMQPTable([
+                    'x-message-ttl' => $delayMs,
+                    'x-dead-letter-exchange' => '',
+                    'x-dead-letter-routing-key' => $queue,
+                ]));
+            }
 
             foreach ($routingKeys as $routingKey) {
                 $channel->queue_bind($queue, self::EXCHANGE, $routingKey);

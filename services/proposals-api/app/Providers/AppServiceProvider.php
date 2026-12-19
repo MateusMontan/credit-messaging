@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Contracts\EventPublisher;
 use App\Messaging\RabbitMq\AmqpEventPublisher;
+use App\Messaging\RabbitMq\DeadLetterReprocessor;
 use Illuminate\Support\ServiceProvider;
 use PhpAmqpLib\Connection\AMQPStreamConnection;
 
@@ -28,6 +29,20 @@ class AppServiceProvider extends ServiceProvider
             );
 
             return new AmqpEventPublisher($connection->channel(), $config['exchange']);
+        });
+
+        $this->app->singleton(DeadLetterReprocessor::class, function (): DeadLetterReprocessor {
+            $config = config('rabbitmq');
+
+            $connection = new AMQPStreamConnection(
+                $config['host'],
+                $config['port'],
+                $config['user'],
+                $config['password'],
+                $config['vhost'],
+            );
+
+            return new DeadLetterReprocessor($connection->channel());
         });
     }
 

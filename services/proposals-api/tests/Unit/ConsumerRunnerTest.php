@@ -8,6 +8,7 @@ use App\Messaging\IdempotentExecutor;
 use App\Messaging\InMemoryIdempotencyStore;
 use PhpAmqpLib\Channel\AMQPChannel;
 use PhpAmqpLib\Message\AMQPMessage;
+use PhpAmqpLib\Wire\AMQPTable;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -35,9 +36,13 @@ class ConsumerRunnerTest extends TestCase
         );
     }
 
-    private function message(string $body, ?string $messageId = 'msg-1', int $tag = 1): AMQPMessage
+    private function message(string $body, ?string $messageId = 'msg-1', int $tag = 1, ?int $attempt = null): AMQPMessage
     {
         $properties = $messageId === null ? [] : ['message_id' => $messageId];
+
+        if ($attempt !== null) {
+            $properties['application_headers'] = new AMQPTable(['x-attempt' => $attempt]);
+        }
 
         $message = new AMQPMessage($body, $properties);
         $message->setChannel($this->channel);
@@ -89,14 +94,44 @@ class ConsumerRunnerTest extends TestCase
         $this->assertCount(1, $calls);
     }
 
-    public function test_nacks_without_requeue_when_the_handler_fails(): void
+    public function test_a_first_failure_goes_to_the_first_retry_queue_and_acks_the_original(): void
     {
         $calls = [];
+        $this->channel->expects($this->once())->method('basic_ack')->with(1, false);
+        $this->channel->expects($this->never())->method('basic_nack');
+        $this->channel->expects($this->once())->method('basic_publish')->with(
+            $this->callback(function (AMQPMessage $retry): bool {
+                return $retry->getBody() === '{"proposal_id":5}'
+                    && $retry->get('message_id') === 'msg-1'
+                    && $retry->get('application_headers')->getNativeData()['x-attempt'] === 1;
+            }),
+            '',
+            'contract.q.retry.1',
+        );
+
+        $this->runner($this->recordingHandler($calls, new RuntimeException('falhou')))
+            ->process($this->message('{"proposal_id":5}'));
+    }
+
+    public function test_each_failure_moves_to_the_next_retry_queue(): void
+    {
+        $calls = [];
+        $this->channel->expects($this->once())->method('basic_publish')
+            ->with($this->anything(), '', 'contract.q.retry.3');
+
+        $this->runner($this->recordingHandler($calls, new RuntimeException('falhou')))
+            ->process($this->message('{"proposal_id":5}', attempt: 2));
+    }
+
+    public function test_the_fifth_failure_goes_to_the_dead_letter_queue(): void
+    {
+        $calls = [];
+        $this->channel->expects($this->never())->method('basic_publish');
         $this->channel->expects($this->never())->method('basic_ack');
         $this->channel->expects($this->once())->method('basic_nack')->with(1, false, false);
 
         $this->runner($this->recordingHandler($calls, new RuntimeException('falhou')))
-            ->process($this->message('{"proposal_id":5}'));
+            ->process($this->message('{"proposal_id":5}', attempt: 4));
     }
 
     public function test_a_failed_message_can_be_processed_again_after_redelivery(): void
