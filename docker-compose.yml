@@ -108,6 +108,19 @@ services:
       MP_SMTP_AUTH_ALLOW_INSECURE: 1
       MP_MAX_MESSAGES: 5000   # o padrao (500) descartaria e-mails na carga de 1.000 propostas
 
+  localstack:
+    image: localstack/localstack:3.8.1   # versao fixa: as mais novas podem exigir token
+    ports:
+      - "4566:4566"
+    environment:
+      SERVICES: sns,sqs
+      AWS_DEFAULT_REGION: us-east-1
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:4566/_localstack/health | grep -q sqs"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   mysql_data:
   redis_data:
