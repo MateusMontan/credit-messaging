@@ -14,6 +14,7 @@ class Proposal extends Model
     protected $fillable = [
         'customer_name',
         'customer_document',
+        'customer_email',
         'amount_cents',
         'term_months',
     ];

@@ -15,6 +15,7 @@ class CreateProposalValidationTest extends TestCase
         return array_merge([
             'customer_name' => 'Maria Silva',
             'customer_document' => '12345678909',
+            'customer_email' => 'maria@example.com',
             'amount_cents' => 500000,
             'term_months' => 24,
         ], $overrides);
@@ -27,6 +28,7 @@ class CreateProposalValidationTest extends TestCase
             ->assertJsonValidationErrors([
                 'customer_name',
                 'customer_document',
+                'customer_email',
                 'amount_cents',
                 'term_months',
             ]);
@@ -54,6 +56,7 @@ class CreateProposalValidationTest extends TestCase
             'term above 120' => ['term_months', 121],
             'document with letters' => ['customer_document', '1234567890a'],
             'document too short' => ['customer_document', '123'],
+            'email invalid' => ['customer_email', 'nao-e-um-email'],
             'name too long' => ['customer_name', str_repeat('a', 256)],
         ];
     }
