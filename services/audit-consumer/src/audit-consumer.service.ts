@@ -1,10 +1,12 @@
 import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import { GetQueueUrlCommand, SQSClient } from '@aws-sdk/client-sqs';
 import * as amqp from 'amqplib';
+import { Consumer, Kafka, Producer } from 'kafkajs';
 import Redis from 'ioredis';
 import { MongoClient } from 'mongodb';
 import { AuditMessageProcessor } from './audit-message-processor';
 import { loadConfig } from './config';
+import { KafkaAuditConsumer } from './kafka-audit-consumer';
 import { MongoAuditRepository } from './mongo-audit.repository';
 import { RedisIdempotencyStore } from './redis-idempotency.store';
 import { SqsAuditConsumer } from './sqs-audit-consumer';
@@ -20,6 +22,8 @@ export class AuditConsumerService implements OnApplicationShutdown {
   private mongo?: MongoClient;
   private conn?: any;
   private channel?: any;
+  private kafkaConsumer?: Consumer;
+  private kafkaProducer?: Producer;
   private wake?: () => void;
 
   /** Roda ate o shutdown; reconecta ao RabbitMQ com espera fixa entre tentativas. */
@@ -29,6 +33,11 @@ export class AuditConsumerService implements OnApplicationShutdown {
     await this.mongo.connect();
     const repo = await MongoAuditRepository.create(this.mongo, this.cfg.mongoDb);
     const processor = new AuditMessageProcessor(new RedisIdempotencyStore(this.redis), repo);
+
+    if (this.cfg.auditSink === 'kafka') {
+      await this.consumeFromKafka(processor);
+      return;
+    }
 
     if (this.cfg.driver === 'sns') {
       await this.consumeFromSqs(processor);
@@ -47,6 +56,56 @@ export class AuditConsumerService implements OnApplicationShutdown {
         const t = setTimeout(r, RETRY_DELAY_MS);
         this.wake = () => { clearTimeout(t); r(); };
       });
+    }
+  }
+
+  /**
+   * Fase 3: consumer group no topico Kafka. Um grupo novo comeca do inicio do topico (replay);
+   * um grupo conhecido continua do offset que confirmou. Offset so e confirmado quando
+   * handle() termina (o kafkajs faz isso ao fim do eachMessage).
+   */
+  private async consumeFromKafka(processor: AuditMessageProcessor): Promise<void> {
+    const dlqTopic = `${this.cfg.kafkaTopic}.dlq`;
+    const kafka = new Kafka({ clientId: 'audit-consumer', brokers: this.cfg.kafkaBrokers });
+
+    while (!this.stopping) {
+      try {
+        const admin = kafka.admin();
+        await admin.connect();
+        await admin.createTopics({
+          topics: [
+            { topic: this.cfg.kafkaTopic, numPartitions: 3 },
+            { topic: dlqTopic, numPartitions: 1 },
+          ],
+        });
+        await admin.disconnect();
+
+        this.kafkaProducer = kafka.producer();
+        await this.kafkaProducer.connect();
+        const handler = new KafkaAuditConsumer(processor, async (value, reason) => {
+          await this.kafkaProducer!.send({ topic: dlqTopic, messages: [{ value, headers: { reason } }] });
+          this.log.warn(`Mensagem enviada para ${dlqTopic}: ${reason}`);
+        });
+
+        this.kafkaConsumer = kafka.consumer({ groupId: this.cfg.kafkaGroup });
+        await this.kafkaConsumer.connect();
+        await this.kafkaConsumer.subscribe({ topic: this.cfg.kafkaTopic, fromBeginning: true });
+        await this.kafkaConsumer.run({
+          eachMessage: async ({ message }) => {
+            if (message.value) await handler.handle(message.value);
+          },
+        });
+        this.log.log(`Consumindo Kafka ${this.cfg.kafkaTopic} (grupo ${this.cfg.kafkaGroup})`);
+        // o kafkajs consome em segundo plano; seguramos o processo ate o shutdown
+        await new Promise<void>((r) => { this.wake = r; });
+        return;
+      } catch (e) {
+        this.log.error(`Falha no Kafka: ${(e as Error).message}`);
+        await new Promise<void>((r) => {
+          const t = setTimeout(r, RETRY_DELAY_MS);
+          this.wake = () => { clearTimeout(t); r(); };
+        });
+      }
     }
   }
 
@@ -114,6 +173,8 @@ export class AuditConsumerService implements OnApplicationShutdown {
   async onApplicationShutdown(): Promise<void> {
     this.stopping = true;
     this.wake?.();
+    await this.kafkaConsumer?.disconnect().catch(() => undefined);
+    await this.kafkaProducer?.disconnect().catch(() => undefined);
     await this.channel?.close().catch(() => undefined);
     await this.conn?.close().catch(() => undefined);
     await this.mongo?.close().catch(() => undefined);
