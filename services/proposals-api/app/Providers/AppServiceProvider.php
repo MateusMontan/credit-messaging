@@ -2,12 +2,14 @@
 
 namespace App\Providers;
 
+use App\Contracts\DeadLetterRedriver;
 use App\Contracts\EventPublisher;
 use App\Messaging\RabbitMq\AmqpEventPublisher;
 use App\Messaging\RabbitMq\DeadLetterReprocessor;
 use App\Messaging\Sns\AwsClients;
 use App\Messaging\Sns\SnsEventPublisher;
 use App\Messaging\Sns\SnsTopology;
+use App\Messaging\Sns\SqsDeadLetterReprocessor;
 use Illuminate\Support\ServiceProvider;
 use PhpAmqpLib\Connection\AMQPStreamConnection;
 
@@ -57,6 +59,17 @@ class AppServiceProvider extends ServiceProvider
             );
 
             return new DeadLetterReprocessor($connection->channel());
+        });
+
+        $this->app->bind(DeadLetterRedriver::class, function ($app): DeadLetterRedriver {
+            if (config('messaging.driver') === 'sns') {
+                return new SqsDeadLetterReprocessor(
+                    AwsClients::sqs(),
+                    new SnsTopology(AwsClients::sns(), AwsClients::sqs(), config('messaging.sns.prefix'), config('messaging.sns.topic')),
+                );
+            }
+
+            return $app->make(DeadLetterReprocessor::class);
         });
     }
 

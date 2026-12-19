@@ -2,6 +2,7 @@
 
 namespace App\Messaging\RabbitMq;
 
+use App\Contracts\DeadLetterRedriver;
 use PhpAmqpLib\Channel\AMQPChannel;
 use PhpAmqpLib\Message\AMQPMessage;
 use PhpAmqpLib\Wire\AMQPTable;
@@ -11,7 +12,7 @@ use PhpAmqpLib\Wire\AMQPTable;
  * foi corrigida. O contador de tentativas zera, entao elas ganham as 5 tentativas
  * de novo; a message_id continua a mesma, e a idempotencia protege contra repeticao.
  */
-class DeadLetterReprocessor
+class DeadLetterReprocessor implements DeadLetterRedriver
 {
     public function __construct(private readonly AMQPChannel $channel) {}
 
