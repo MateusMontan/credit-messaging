@@ -11,6 +11,8 @@ use App\Messaging\RedisIdempotencyStore;
 use Illuminate\Support\Str;
 use PhpAmqpLib\Channel\AMQPChannel;
 use PhpAmqpLib\Connection\AMQPStreamConnection;
+use PhpAmqpLib\Message\AMQPMessage;
+use PhpAmqpLib\Wire\AMQPTable;
 use PHPUnit\Framework\Attributes\Group;
 use RuntimeException;
 use Tests\TestCase;
@@ -63,7 +65,7 @@ class ConsumerRunnerIntegrationTest extends TestCase
 
     private function purgeQueues(): void
     {
-        foreach ([...Topology::queues(), ...Topology::deadLetterQueues()] as $queue) {
+        foreach ([...Topology::queues(), ...Topology::deadLetterQueues(), ...Topology::retryQueues()] as $queue) {
             $this->channel->queue_purge($queue);
         }
     }
@@ -132,10 +134,47 @@ class ConsumerRunnerIntegrationTest extends TestCase
         $this->assertNull($this->channel->basic_get('contract.q'));
     }
 
-    public function test_a_failing_handler_sends_the_message_to_the_dlq(): void
+    public function test_a_failure_is_retried_after_the_backoff_and_then_succeeds(): void
     {
         $id = $this->newMessageId();
         $this->publisher->publish('proposta.aprovada', ['proposal_id' => 1], $id);
+
+        $attempts = [];
+        $flaky = new class($attempts) implements MessageHandler
+        {
+            public function __construct(private array &$attempts) {}
+
+            public function handle(array $payload, string $messageId): void
+            {
+                $this->attempts[] = microtime(true);
+
+                if (count($this->attempts) === 1) {
+                    throw new RuntimeException('falha temporaria');
+                }
+            }
+        };
+
+        // 1a entrega falha; a 2a chega depois de ~2s (fila contract.q.retry.1)
+        $processed = $this->runner($flaky)->consume(maxMessages: 2, idleTimeoutSeconds: 10);
+
+        $this->assertSame(2, $processed);
+        $this->assertCount(2, $attempts);
+        $this->assertGreaterThanOrEqual(1.5, $attempts[1] - $attempts[0], 'o backoff nao esperou');
+        $this->assertNull($this->channel->basic_get('contract.q.dlq'));
+    }
+
+    public function test_the_fifth_failure_sends_the_message_to_the_dlq(): void
+    {
+        $id = $this->newMessageId();
+
+        // mensagem que ja falhou 4 vezes: a proxima falha esgota as tentativas
+        $message = new AMQPMessage('{"proposal_id":1}', [
+            'message_id' => $id,
+            'content_type' => 'application/json',
+            'delivery_mode' => AMQPMessage::DELIVERY_MODE_PERSISTENT,
+            'application_headers' => new AMQPTable(['x-attempt' => 4]),
+        ]);
+        $this->channel->basic_publish($message, '', 'contract.q');
 
         $handled = [];
         $this->runner($this->handler($handled, new RuntimeException('falhou')))
