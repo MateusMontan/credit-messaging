@@ -3,6 +3,7 @@
 namespace Tests\Feature\Sns;
 
 use App\Messaging\Sns\AwsClients;
+use App\Messaging\Sns\SnsEventPublisher;
 use App\Messaging\Sns\SnsTopology;
 use Aws\Sns\SnsClient;
 use Aws\Sqs\SqsClient;
@@ -59,6 +60,23 @@ class SnsTopologyIntegrationTest extends TestCase
         $this->assertCount(4, $subscriptions, 'cada fila deve ter uma unica assinatura');
     }
 
+    public function test_a_burnbox_event_reaches_the_audit_queue(): void
+    {
+        $url = $this->sqs->getQueueUrl(['QueueName' => 'it-audit-q'])['QueueUrl'];
+        $this->sqs->purgeQueue(['QueueUrl' => $url]);
+
+        (new SnsEventPublisher($this->sns, $this->topology->topicArn()))
+            ->publish('burnbox.segredo.consumido', ['ref' => 'abc'], 'msg-burnbox');
+
+        $messages = $this->sqs->receiveMessage([
+            'QueueUrl' => $url, 'WaitTimeSeconds' => 5, 'MessageAttributeNames' => ['All'],
+        ])['Messages'] ?? [];
+
+        $this->assertCount(1, $messages);
+        $this->assertSame('msg-burnbox', $messages[0]['MessageAttributes']['message_id']['StringValue']);
+        $this->sqs->purgeQueue(['QueueUrl' => $url]);
+    }
+
     public function test_subscriptions_use_raw_delivery_and_filter_by_event_type(): void
     {
         $subscriptions = $this->sns->listSubscriptionsByTopic([
@@ -76,7 +94,7 @@ class SnsTopologyIntegrationTest extends TestCase
             $filter = json_decode($attributes['FilterPolicy'] ?? 'null', true);
 
             if ($isAudit) {
-                $this->assertSame(['event_type' => [['prefix' => 'proposta.']]], $filter);
+                $this->assertSame(['event_type' => [['prefix' => 'proposta.'], ['prefix' => 'burnbox.']]], $filter);
             } else {
                 $this->assertSame(['event_type' => ['proposta.aprovada']], $filter);
             }
