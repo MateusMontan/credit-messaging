@@ -22,7 +22,6 @@ Ultima atualizacao: 2026-12-23 (as tres fases estao na `main`).
 
 ## Melhorias em aberto
 
-- Testes de integracao no CI.
 - Limpeza dos eventos ja publicados na tabela `outbox`.
 - Jitter no backoff (ADR 0008).
 
@@ -37,5 +36,5 @@ Ultima atualizacao: 2026-12-23 (as tres fases estao na `main`).
 ## Convencoes do projeto
 
 - Commits em portugues, uma etapa por branch `feat/etapa-N-...`, um PR por etapa, merge so com CI verde.
-- Testes de integracao (RabbitMQ/Redis reais) ficam no grupo `integration` e nao rodam no CI.
+- Testes de integracao (RabbitMQ/Redis reais) ficam no grupo `integration` e rodam no CI num job separado.
 - Os testes de integracao esvaziam as filas de desenvolvimento ao terminar.
