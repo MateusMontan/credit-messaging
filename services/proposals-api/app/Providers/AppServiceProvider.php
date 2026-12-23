@@ -8,6 +8,7 @@ use App\Messaging\Kafka\CompositeEventPublisher;
 use App\Messaging\Kafka\KafkaEventPublisher;
 use App\Messaging\RabbitMq\AmqpEventPublisher;
 use App\Messaging\RabbitMq\DeadLetterReprocessor;
+use App\Messaging\ReconnectingEventPublisher;
 use App\Messaging\Sns\AwsClients;
 use App\Messaging\Sns\SnsEventPublisher;
 use App\Messaging\Sns\SnsTopology;
@@ -81,15 +82,17 @@ class AppServiceProvider extends ServiceProvider
 
         $config = config('rabbitmq');
 
-        $connection = new AMQPStreamConnection(
-            $config['host'],
-            $config['port'],
-            $config['user'],
-            $config['password'],
-            $config['vhost'],
-        );
+        return new ReconnectingEventPublisher(function () use ($config): EventPublisher {
+            $connection = new AMQPStreamConnection(
+                $config['host'],
+                $config['port'],
+                $config['user'],
+                $config['password'],
+                $config['vhost'],
+            );
 
-        return new AmqpEventPublisher($connection->channel(), $config['exchange']);
+            return new AmqpEventPublisher($connection->channel(), $config['exchange']);
+        });
     }
 
     /**
