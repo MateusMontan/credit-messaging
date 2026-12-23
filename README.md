@@ -244,7 +244,7 @@ Esses números vêm de uma máquina local com o Docker Desktop no Windows e de u
 - **Concorrência não testada de verdade:** o `lockForUpdate` da aprovação e o `SKIP LOCKED` do relay estão no código, mas nenhum teste roda duas requisições ao mesmo tempo.
 - **Falha no meio do efeito:** se o consumer morrer durante o efeito (por exemplo, `kill -9`), a chave de idempotência fica até o TTL (24 h), e a mensagem reentregue é tratada como duplicada. Evitar isso exigiria gravar o resultado do efeito na mesma transação do banco.
 - **Assinatura e DLQ:** o timeout do cliente (3 s) é menor que a lentidão simulada do parceiro (5 s). Uma proposta pode ficar assinada pelo webhook e, mesmo assim, ter a mensagem na DLQ. Reprocessar é inofensivo por causa da idempotência.
-- **Fase 2 só no LocalStack:** *filter policy*, redrive e visibility timeout foram verificados no LocalStack, não na AWS; os testes dessa camada são de integração e não rodam no CI.
+- **Fase 2 só no LocalStack:** *filter policy*, redrive e visibility timeout foram verificados no LocalStack, não na AWS; os testes dessa camada são de integração e rodam no CI, também contra o LocalStack.
 - **Fase 3 em escala mínima:** o Kafka foi verificado com poucas mensagens e um nó; não houve teste de carga, de rebalanceamento nem de replicação. Os testes de integração do publicador/consumidor contra o Redpanda não existem; só testes unitários rodam no CI.
-- **CI:** roda a suíte padrão da API (com cobertura mínima) e o consumer de auditoria. Não roda os testes de integração nem os do mock do parceiro.
+- **CI:** roda a suíte padrão da API (com cobertura mínima), os testes de integração (RabbitMQ, Redis e LocalStack) e o consumer de auditoria. Não roda os testes do mock do parceiro nem nada contra o Redpanda.
 - **Servidor de desenvolvimento:** a API usa `php artisan serve`, que atende uma requisição por vez; os números da carga refletem isso.
