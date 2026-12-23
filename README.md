@@ -166,6 +166,30 @@ docker compose exec redpanda rpk group describe audit-replay
 
 O que mudou, o que o Kafka não traz pronto (retry, DLQ) e o que **não** foi verificado está no [ADR 0010](docs/adr/0010-auditoria-em-kafka.md). Com `AUDIT_SINK=kafka`, o `rabbitmq:setup` (ou `sns:setup`) desliga a fila de auditoria do broker, para ela não acumular mensagens sem consumidor. Ao voltar para `broker`, rode o setup de novo; os eventos publicados enquanto a fila estava desligada ficam só no Kafka.
 
+## Auditoria de segredos (burnbox)
+
+O [burnbox](https://github.com/MateusMontan/burnbox) entrega segredos por link de uso único. Quando um segredo é criado, lido ou expira, ele chama `POST /api/webhooks/burnbox`; a API confere a assinatura e grava o evento na outbox, e dali ele segue o caminho de sempre até o MongoDB, com as routing keys `burnbox.segredo.*`. O aviso nunca traz o conteúdo, o id nem a chave do segredo ([ADR 0011](docs/adr/0011-auditoria-de-eventos-do-burnbox.md)).
+
+É **opcional e vem desligado**: sem `BURNBOX_WEBHOOK_SECRET`, o endpoint responde 404 e o `burnboxd` não sobe.
+
+### Ordem para ligar (importa)
+
+As ligações de fila novas só existem depois de rodar o setup de novo. Se um evento do burnbox chegar à outbox antes disso, o RabbitMQ o recusa por não ter destino e **a outbox trava, inclusive as propostas que vêm atrás**.
+
+1. Atualize o código e recrie os contêineres: `docker compose up -d --build`. Reinicie o `outbox:relay` se ele estiver rodando em segundo plano.
+2. Declare as ligações: `docker compose run --rm proposals-api php artisan rabbitmq:setup` (ou `sns:setup` com `MESSAGING_DRIVER=sns`).
+3. Só então ligue: defina `BURNBOX_WEBHOOK_SECRET` (32 caracteres ou mais) no `.env` da raiz e rode `docker compose --profile burnbox up -d --build`.
+
+Para testar, com o [CLI do burnbox](https://github.com/MateusMontan/burnbox#readme):
+
+```bash
+echo "segredo de teste" | burnbox create --server http://127.0.0.1:8080 --correlation-id proposta-1042
+burnbox read "<link>"
+docker compose run --rm proposals-api php artisan outbox:relay --once
+```
+
+O `burnboxd` é construído a partir da `main` do burnbox. Para usar uma cópia local, defina `BURNBOX_CONTEXT=../burnbox`.
+
 ## Decisões técnicas
 
 As decisões ficam registradas como ADRs em [docs/adr](docs/adr):
@@ -217,7 +241,7 @@ docker compose run --rm proposals-api php artisan test --coverage --exclude-grou
 
 Os testes de integração usam as mesmas filas do ambiente de desenvolvimento e as esvaziam ao terminar. Por isso, não os rode com o `audit-consumer` ligado: ele consumiria as mensagens antes do teste ler a `audit.q`. O consumer de auditoria tem seus próprios testes (`npm test` em `services/audit-consumer`, Jest) e o mock do parceiro também (`node --test` em `services/partner-mock`).
 
-**Cobertura** (API Laravel): são 125 testes. A suíte padrão (95 testes) cobre 69,3% e o CI exige no mínimo 55%; com os 30 testes de integração, que o CI roda num job separado, a cobertura chega a **94,8%**. O que ficou de fora é principalmente o laço em segundo plano do `outbox:relay` (37% desse comando) e ramos de erro de conexão.
+**Cobertura** (API Laravel): são 145 testes (111 na suíte padrão e 34 de integração, que o CI roda num job separado); o CI exige no mínimo 55% de cobertura na suíte padrão. Na última medição, com 125 testes e antes da integração com o burnbox, a suíte padrão cobria 69,3% e o total chegava a **94,8%**. O que ficou de fora é principalmente o laço em segundo plano do `outbox:relay` (37% desse comando) e ramos de erro de conexão.
 
 ## Teste de carga
 
@@ -250,6 +274,8 @@ Esses números vêm de uma máquina local com o Docker Desktop no Windows e de u
 
 ## Limitações conhecidas
 
+- **Um evento sem destino trava a outbox:** o `OutboxRelay` para no primeiro erro e sempre tenta de novo o evento mais antigo. Qualquer evento que o broker recuse (por exemplo, sem fila ligada) segura todos os que vêm depois, até alguém corrigir a topologia ou o registro.
+- **Aviso do burnbox pode se perder:** ele tenta de novo por cerca de um minuto. Se a API ficar fora por mais que isso, o evento não chega à auditoria e não é reenviado sozinho.
 - **Concorrência não testada de verdade:** o `lockForUpdate` da aprovação e o `SKIP LOCKED` do relay estão no código, mas nenhum teste roda duas requisições ao mesmo tempo.
 - **Efeito pode repetir:** se o consumer morrer depois do efeito e antes de marcá-lo como feito, a próxima entrega o roda de novo ([ADR 0007](docs/adr/0007-idempotencia-dos-consumers.md)).
 - **Assinatura e DLQ:** o timeout do cliente (3 s) é menor que a lentidão simulada do parceiro (5 s). Uma proposta pode ficar assinada pelo webhook e, mesmo assim, ter a mensagem na DLQ. Reprocessar é inofensivo por causa da idempotência.

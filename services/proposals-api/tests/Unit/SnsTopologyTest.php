@@ -60,9 +60,9 @@ class SnsTopologyTest extends TestCase
         }
 
         $this->assertSame(
-            ['event_type' => [['prefix' => 'proposta.']]],
+            ['event_type' => [['prefix' => 'proposta.'], ['prefix' => 'burnbox.']]],
             json_decode($this->subscriptionAttributes['arn:audit-q']['FilterPolicy'], true),
-            'a auditoria recebe tudo que comeca com proposta.',
+            'a auditoria recebe tudo que comeca com proposta. ou burnbox.',
         );
     }
 

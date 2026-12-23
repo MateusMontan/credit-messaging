@@ -27,6 +27,7 @@ class RabbitMqTopologyTest extends TestCase
         Topology::declare($this->channel());
 
         $this->assertContains('audit.q <- proposta.#', $this->bound);
+        $this->assertContains('audit.q <- burnbox.#', $this->bound);
         $this->assertSame([], $this->unbound);
     }
 
@@ -37,7 +38,7 @@ class RabbitMqTopologyTest extends TestCase
         Topology::declare($this->channel());
 
         $this->assertNotContains('audit.q <- proposta.#', $this->bound);
-        $this->assertSame(['audit.q <- proposta.#'], $this->unbound, 'desfaz o binding criado antes');
+        $this->assertSame(['audit.q <- proposta.#', 'audit.q <- burnbox.#'], $this->unbound, 'desfaz os bindings criados antes');
         $this->assertContains('contract.q <- proposta.aprovada', $this->bound);
     }
 

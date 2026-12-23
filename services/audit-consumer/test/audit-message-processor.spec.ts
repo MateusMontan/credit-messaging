@@ -99,6 +99,22 @@ describe('AuditMessageProcessor', () => {
     expect(store.keys.size).toBe(0);
   });
 
+  it('sem header, usa o correlation_id do conteudo (eventos do burnbox)', async () => {
+    const content = Buffer.from(JSON.stringify({ ref: 'abc', correlation_id: 'proposta-1042' }));
+    await processor.process(msg({ headers: {}, content, routingKey: 'burnbox.segredo.consumido' }));
+    expect(repo.saved[0].correlation_id).toBe('proposta-1042');
+  });
+
+  it('correlation_id do conteudo que nao e texto e ignorado', async () => {
+    for (const content of ['null', '{"correlation_id":null}', '{"correlation_id":{"a":1}}']) {
+      store = new FakeStore();
+      repo = new FakeRepo();
+      processor = new AuditMessageProcessor(store, repo, () => now);
+      expect(await processor.process(msg({ headers: {}, content: Buffer.from(content) }))).toBe('ack');
+      expect(repo.saved[0].correlation_id).toBeNull();
+    }
+  });
+
   it('falha na gravacao: libera a chave e nack', async () => {
     repo.fail = true;
     expect(await processor.process(msg())).toBe('nack');

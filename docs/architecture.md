@@ -41,7 +41,7 @@ sequenceDiagram
 
 - Exchange `proposals`, tipo `topic`.
 - Uma fila por processo: `contract.q`, `signature.q`, `notification.q`, `audit.q`.
-- Contrato, assinatura e e-mail escutam `proposta.aprovada`. A auditoria escuta `proposta.#`, exceto com `AUDIT_SINK=kafka`.
+- Contrato, assinatura e e-mail escutam `proposta.aprovada`. A auditoria escuta `proposta.#` e `burnbox.#` (eventos de segredos, [ADR 0011](adr/0011-auditoria-de-eventos-do-burnbox.md)), exceto com `AUDIT_SINK=kafka`.
 - Cada fila tem uma DLX e uma DLQ associadas.
 
 ## Retry com backoff exponencial

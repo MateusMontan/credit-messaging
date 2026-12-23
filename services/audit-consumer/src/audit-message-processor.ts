@@ -23,7 +23,10 @@ export class AuditMessageProcessor {
       return 'ack';
     }
 
-    const correlation = msg.headers?.['correlation_id'];
+    // Nas propostas viria num header; nos eventos do burnbox vem no conteudo.
+    const fromPayload = (payload as { correlation_id?: unknown } | null)?.correlation_id;
+    const correlation =
+      msg.headers?.['correlation_id'] ?? (typeof fromPayload === 'string' ? fromPayload : null);
     try {
       await this.repo.save({
         message_id: msg.messageId,

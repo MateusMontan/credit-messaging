@@ -6,6 +6,7 @@ use App\Contracts\DeadLetterRedriver;
 use App\Contracts\EventPublisher;
 use App\Messaging\Kafka\CompositeEventPublisher;
 use App\Messaging\Kafka\KafkaEventPublisher;
+use App\Messaging\Kafka\SkipAuditOnlyEvents;
 use App\Messaging\RabbitMq\AmqpEventPublisher;
 use App\Messaging\RabbitMq\DeadLetterReprocessor;
 use App\Messaging\ReconnectingEventPublisher;
@@ -34,7 +35,7 @@ class AppServiceProvider extends ServiceProvider
                 return $main;
             }
 
-            return new CompositeEventPublisher($main, new KafkaEventPublisher(
+            return new CompositeEventPublisher(new SkipAuditOnlyEvents($main), new KafkaEventPublisher(
                 Http::getFacadeRoot(),
                 config('messaging.kafka.proxy_url'),
                 config('messaging.kafka.topic'),

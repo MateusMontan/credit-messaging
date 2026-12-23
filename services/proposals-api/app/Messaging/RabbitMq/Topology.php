@@ -39,7 +39,7 @@ final class Topology
     /** @return array<int, string> */
     private static function auditRoutingKeys(): array
     {
-        return ['proposta.#'];
+        return ['proposta.#', 'burnbox.#'];
     }
 
     /** @return array<int, string> */

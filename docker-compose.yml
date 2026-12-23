@@ -99,12 +99,15 @@ services:
     volumes:
       - ./services/proposals-api:/var/www/html
     ports: ["8000:8000"]
-    command: php artisan serve --host=0.0.0.0 --port=8000
+    # --no-reload: sem ele o artisan serve nao repassa as variaveis abaixo para quem atende a requisicao
+    command: php artisan serve --host=0.0.0.0 --port=8000 --no-reload
     environment:
       MESSAGING_DRIVER: "${MESSAGING_DRIVER:-rabbitmq}"   # rabbitmq (fase 1) ou sns (fase 2)
       AWS_ENDPOINT: http://localstack:4566
       AUDIT_SINK: "${AUDIT_SINK:-broker}"                 # broker (audit.q / audit-q) ou kafka (fase 3)
       KAFKA_PROXY_URL: http://redpanda:8082
+      # vazio (padrao) = endpoint /api/webhooks/burnbox desligado
+      BURNBOX_WEBHOOK_SECRET: "${BURNBOX_WEBHOOK_SECRET:-}"
     depends_on:
       mysql: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -129,6 +132,18 @@ services:
       rabbitmq: { condition: service_healthy }
       redis: { condition: service_healthy }
       mongo: { condition: service_healthy }
+
+  # Opcional: docker compose --profile burnbox up -d  (exige BURNBOX_WEBHOOK_SECRET; ver README)
+  burnboxd:
+    profiles: ["burnbox"]
+    build: "${BURNBOX_CONTEXT:-https://github.com/MateusMontan/burnbox.git#main}"
+    ports: ["127.0.0.1:8080:8080"]   # so no proprio computador: e HTTP e sem token
+    environment:
+      BURNBOX_WEBHOOK_URL: http://proposals-api:8000/api/webhooks/burnbox
+      BURNBOX_WEBHOOK_SECRET: "${BURNBOX_WEBHOOK_SECRET:-}"
+      BURNBOX_WEBHOOK_ALLOW_HTTP: "true"   # trafego so dentro da rede do compose
+    volumes:
+      - burnbox_data:/data
 
   partner-mock:
     build: ./services/partner-mock
@@ -172,3 +187,4 @@ volumes:
   rabbitmq_data:
   mongo_data:
   redpanda_data:
+  burnbox_data:
