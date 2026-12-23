@@ -22,7 +22,6 @@ Ultima atualizacao: 2026-12-23 (as tres fases estao na `main`).
 
 ## Melhorias em aberto
 
-- Limpeza dos eventos ja publicados na tabela `outbox`.
 - Jitter no backoff (ADR 0008).
 
 ## Como retomar

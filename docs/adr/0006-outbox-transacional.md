@@ -30,6 +30,6 @@ Detalhes que importam e estão cobertos por teste:
 
 - Entrega **pelo menos uma vez**: se o relay cair entre publicar e marcar `published_at`, o evento sai de novo. Por isso todo consumer é idempotente ([ADR 0007](0007-idempotencia-dos-consumers.md)).
 - Há latência entre aprovar e o evento sair: é o intervalo de polling do relay.
-- A tabela `outbox` cresce. Nada apaga as linhas já publicadas hoje; seria preciso uma rotina de limpeza em produção.
+- A tabela `outbox` cresce. O `outbox:prune` apaga em lotes as linhas publicadas há mais de N dias (7 por padrão) e nunca as pendentes. Ele é manual: em produção, precisaria ser agendado.
 - O relay precisa estar rodando. Se ele parar, a API continua aprovando e os eventos se acumulam até ele voltar, o que é uma falha segura (nada se perde), mas silenciosa sem monitoramento.
 - A ordem global dos eventos não é garantida entre relays concorrentes.

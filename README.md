@@ -140,6 +140,15 @@ docker compose run --rm proposals-api php artisan consumer:run contract --idle=3
 
 O comando `consumer:run`, o relay, o endpoint de reprocessar DLQ e o `audit-consumer` seguem o driver. Para voltar à Fase 1, basta remover a variável. O que mudou e o que foi reaproveitado está no [ADR 0005](docs/adr/0005-sns-sqs-no-lugar-do-rabbitmq.md); para ver o código novo em relação à Fase 1: `git diff fase-1-rabbitmq main -- services`.
 
+## Limpeza da outbox
+
+```bash
+docker compose run --rm proposals-api php artisan outbox:prune            # apaga publicados há mais de 7 dias
+docker compose run --rm proposals-api php artisan outbox:prune --days=30
+```
+
+Eventos pendentes nunca são apagados. O comando é manual: o projeto não tem um agendador rodando.
+
 ## Fase 3: auditoria em Kafka
 
 A auditoria pode ler de um tópico Kafka (Redpanda) em vez da fila do broker. O fluxo de aprovação continua no RabbitMQ (ou SNS + SQS); o relay publica cada evento também no tópico `proposals.audit`.
