@@ -69,6 +69,13 @@ class SnsTopology
                 ]),
             ]);
 
+            // fila sem routing keys (auditoria em Kafka): fica sem assinatura
+            if ($routingKeys === []) {
+                $this->unsubscribe($topicArn, $queueArn);
+
+                continue;
+            }
+
             $subscriptionArn = $this->sns->subscribe([
                 'TopicArn' => $topicArn,
                 'Protocol' => 'sqs',
@@ -79,6 +86,24 @@ class SnsTopology
             $this->setSubscriptionAttribute($subscriptionArn, 'RawMessageDelivery', 'true');
             $this->setSubscriptionAttribute($subscriptionArn, 'FilterPolicy', json_encode($this->filterFor($routingKeys)));
         }
+    }
+
+    /** Assinaturas sobrevivem ao redeploy: remove a que um setup anterior criou para a fila. */
+    private function unsubscribe(string $topicArn, string $queueArn): void
+    {
+        $args = ['TopicArn' => $topicArn];
+
+        do {
+            $page = $this->sns->listSubscriptionsByTopic($args);
+
+            foreach ($page['Subscriptions'] as $subscription) {
+                if ($subscription['Endpoint'] === $queueArn) {
+                    $this->sns->unsubscribe(['SubscriptionArn' => $subscription['SubscriptionArn']]);
+                }
+            }
+
+            $args['NextToken'] = $page['NextToken'] ?? null;
+        } while ($args['NextToken'] !== null);
     }
 
     /**

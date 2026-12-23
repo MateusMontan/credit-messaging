@@ -17,8 +17,12 @@ final class Topology
 
     public const DEAD_LETTER_EXCHANGE = 'proposals.dlx';
 
+    private const AUDIT_QUEUE = 'audit.q';
+
     /**
      * Fila => routing keys que ela escuta.
+     * Com AUDIT_SINK=kafka a auditoria le do topico, entao a fila dela nao escuta nada
+     * (senao acumularia mensagens sem consumidor).
      *
      * @return array<string, array<int, string>>
      */
@@ -28,8 +32,14 @@ final class Topology
             'contract.q' => ['proposta.aprovada'],
             'signature.q' => ['proposta.aprovada'],
             'notification.q' => ['proposta.aprovada'],
-            'audit.q' => ['proposta.#'],
+            self::AUDIT_QUEUE => config('messaging.audit_sink') === 'kafka' ? [] : self::auditRoutingKeys(),
         ];
+    }
+
+    /** @return array<int, string> */
+    private static function auditRoutingKeys(): array
+    {
+        return ['proposta.#'];
     }
 
     /** @return array<int, string> */
@@ -85,6 +95,13 @@ final class Topology
 
             foreach ($routingKeys as $routingKey) {
                 $channel->queue_bind($queue, self::EXCHANGE, $routingKey);
+            }
+
+            // bindings sobrevivem ao redeploy: desfaz o que um setup anterior criou
+            if ($queue === self::AUDIT_QUEUE && $routingKeys === []) {
+                foreach (self::auditRoutingKeys() as $routingKey) {
+                    $channel->queue_unbind($queue, self::EXCHANGE, $routingKey);
+                }
             }
         }
     }

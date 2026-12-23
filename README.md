@@ -147,6 +147,7 @@ A auditoria pode ler de um tópico Kafka (Redpanda) em vez da fila do broker. O 
 ```bash
 export AUDIT_SINK=kafka                 # PowerShell: $env:AUDIT_SINK = "kafka"
 docker compose up -d --build            # sobe o Redpanda e cria o tópico (redpanda-init)
+docker compose run --rm proposals-api php artisan rabbitmq:setup   # ou sns:setup: tira a fila audit do fluxo
 docker compose run --rm proposals-api php artisan outbox:relay --once
 
 # releitura: um grupo novo lê o tópico desde o início, sem duplicar no MongoDB
@@ -154,7 +155,7 @@ docker compose run --rm -e KAFKA_AUDIT_GROUP=audit-replay audit-consumer
 docker compose exec redpanda rpk group describe audit-replay
 ```
 
-O que mudou, o que o Kafka não traz pronto (retry, DLQ) e o que **não** foi verificado está no [ADR 0010](docs/adr/0010-auditoria-em-kafka.md). Com `AUDIT_SINK=kafka`, a fila de auditoria do broker continua recebendo eventos sem consumidor.
+O que mudou, o que o Kafka não traz pronto (retry, DLQ) e o que **não** foi verificado está no [ADR 0010](docs/adr/0010-auditoria-em-kafka.md). Com `AUDIT_SINK=kafka`, o `rabbitmq:setup` (ou `sns:setup`) desliga a fila de auditoria do broker, para ela não acumular mensagens sem consumidor. Ao voltar para `broker`, rode o setup de novo; os eventos publicados enquanto a fila estava desligada ficam só no Kafka.
 
 ## Decisões técnicas
 
