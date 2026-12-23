@@ -17,7 +17,11 @@ export class AuditMessageProcessor {
     }
     if (!msg.messageId) return 'nack';
 
-    if (!(await this.store.claim(msg.messageId))) return 'ack'; // duplicada
+    // So e duplicada se foi concluida. Reservada sem concluir pode ser de um consumer que
+    // morreu: gravar de novo e seguro, porque o Mongo recusa message_id repetido.
+    if (!(await this.store.claim(msg.messageId)) && (await this.store.isDone(msg.messageId))) {
+      return 'ack';
+    }
 
     const correlation = msg.headers?.['correlation_id'];
     try {
@@ -28,6 +32,7 @@ export class AuditMessageProcessor {
         received_at: this.now(),
         correlation_id: correlation != null ? String(correlation) : null,
       });
+      await this.store.complete(msg.messageId);
       return 'ack';
     } catch {
       await this.store.release(msg.messageId);

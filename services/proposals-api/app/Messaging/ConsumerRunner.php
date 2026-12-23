@@ -111,7 +111,7 @@ class ConsumerRunner
         }
 
         try {
-            $ran = $this->executor->run(
+            $result = $this->executor->run(
                 $this->consumer,
                 $messageId,
                 fn () => $this->handler->handle($payload, $messageId),
@@ -123,7 +123,14 @@ class ConsumerRunner
             return;
         }
 
-        if (! $ran) {
+        if ($result === ExecutionResult::InProgress) {
+            $this->logger->info("[{$this->consumer}] em andamento, tenta mais tarde: {$messageId}");
+            $this->retryOrDeadLetter($message);
+
+            return;
+        }
+
+        if ($result === ExecutionResult::Duplicate) {
             $this->logger->info("[{$this->consumer}] duplicada ignorada: {$messageId}");
         }
 

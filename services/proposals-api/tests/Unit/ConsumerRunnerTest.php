@@ -80,6 +80,18 @@ class ConsumerRunnerTest extends TestCase
         $this->assertSame([[['proposal_id' => 5], 'msg-1']], $calls);
     }
 
+    public function test_a_message_still_in_progress_is_retried_instead_of_discarded(): void
+    {
+        $calls = [];
+        $this->store->claim('contract:msg-1', 10);
+        $this->channel->expects($this->once())->method('basic_publish')
+            ->with($this->anything(), '', $this->matchesRegularExpression('/^contract\.q\.retry\.1(\.(75|50))?$/'));
+
+        $this->runner($this->recordingHandler($calls))->process($this->message('{"proposal_id":5}'));
+
+        $this->assertSame([], $calls);
+    }
+
     public function test_acks_a_duplicate_without_running_the_handler_again(): void
     {
         $calls = [];

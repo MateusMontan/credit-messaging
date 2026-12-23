@@ -126,11 +126,23 @@ class SqsConsumerRunnerTest extends TestCase
         $this->assertSame(0, $runner->consume());
     }
 
-    private function runner(): SqsConsumerRunner
+    public function test_a_message_still_in_progress_is_postponed_instead_of_deleted(): void
+    {
+        $store = new InMemoryIdempotencyStore();
+        $store->claim('contract:m-1', 10);
+        $this->sqs->shouldReceive('deleteMessage')->never();
+        $this->sqs->shouldReceive('changeMessageVisibility')->once();
+
+        $this->runner($store)->process($this->message());
+
+        $this->assertSame(0, $this->handler->calls);
+    }
+
+    private function runner(?InMemoryIdempotencyStore $store = null): SqsConsumerRunner
     {
         return new SqsConsumerRunner(
             $this->sqs,
-            new IdempotentExecutor(new InMemoryIdempotencyStore()),
+            new IdempotentExecutor($store ?? new InMemoryIdempotencyStore()),
             'contract',
             'q-url',
             'dlq-url',

@@ -6,29 +6,32 @@ use App\Contracts\IdempotencyStore;
 use Throwable;
 
 /**
- * Garante que o efeito de uma mensagem rode no maximo uma vez por consumer,
- * mesmo que o broker entregue a mesma mensagem mais de uma vez (at-least-once).
+ * Evita que o efeito de uma mensagem rode duas vezes para o mesmo consumer,
+ * mesmo que o broker a entregue de novo (at-least-once).
  *
- * A chave e reservada ANTES do efeito. Se o efeito falha, a chave e liberada
- * para a nova tentativa poder rodar. Se o processo morrer no meio, a chave fica
- * ate o TTL expirar: e o limite conhecido desse padrao.
+ * A chave e reservada ("fazendo") ANTES do efeito, por pouco tempo, e so depois
+ * dele vira "feito". Se o efeito falha, a chave e liberada. Se o processo morrer
+ * no meio, ninguem libera, mas a reserva expira e a proxima entrega roda o efeito.
+ *
+ * Limites: se morrer depois do efeito e antes de marcar "feito", o efeito repete;
+ * e um efeito mais lento que $processingSeconds pode ser iniciado por outro consumer.
+ * $processingSeconds precisa ser menor que a soma das esperas de retry (15 s no pior
+ * caso), senao uma mensagem de um consumer morto acaba na DLQ.
  */
 class IdempotentExecutor
 {
     public function __construct(
         private readonly IdempotencyStore $store,
-        private readonly int $ttlSeconds = 86400,
+        private readonly int $doneTtlSeconds = 86400,
+        private readonly int $processingSeconds = 10,
     ) {}
 
-    /**
-     * @return bool true se o efeito rodou, false se a mensagem era duplicada
-     */
-    public function run(string $consumer, string $messageId, callable $effect): bool
+    public function run(string $consumer, string $messageId, callable $effect): ExecutionResult
     {
         $key = "{$consumer}:{$messageId}";
 
-        if (! $this->store->claim($key, $this->ttlSeconds)) {
-            return false;
+        if (! $this->store->claim($key, $this->processingSeconds)) {
+            return $this->store->isDone($key) ? ExecutionResult::Duplicate : ExecutionResult::InProgress;
         }
 
         try {
@@ -39,6 +42,8 @@ class IdempotentExecutor
             throw $e;
         }
 
-        return true;
+        $this->store->complete($key, $this->doneTtlSeconds);
+
+        return ExecutionResult::Ran;
     }
 }

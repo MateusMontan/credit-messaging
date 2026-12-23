@@ -116,7 +116,7 @@ Siga o caminho de uma proposta aprovada, nesta ordem:
 | 2. Publicar | [`OutboxRelay`](services/proposals-api/app/Messaging/OutboxRelay.php) | `FOR UPDATE SKIP LOCKED`, uma transação por evento |
 | 3. Enviar ao broker | [`AmqpEventPublisher`](services/proposals-api/app/Messaging/RabbitMq/AmqpEventPublisher.php) e [`Topology`](services/proposals-api/app/Messaging/RabbitMq/Topology.php) | confirms, `mandatory`, exchange topic, DLX e filas de retry |
 | 4. Consumir | [`ConsumerRunner`](services/proposals-api/app/Messaging/ConsumerRunner.php) | `ack` depois do efeito, retry em vez de `nack`, DLQ na 5ª falha |
-| 5. Não repetir | [`IdempotentExecutor`](services/proposals-api/app/Messaging/IdempotentExecutor.php) | chave `consumer:message_id` antes do efeito, liberada se falhar |
+| 5. Não repetir | [`IdempotentExecutor`](services/proposals-api/app/Messaging/IdempotentExecutor.php) | chave `consumer:message_id`: "fazendo" antes do efeito, "feito" depois, liberada se falhar |
 | 6. Esperar entre tentativas | [`RetryPolicy`](services/proposals-api/app/Messaging/RetryPolicy.php) | backoff de até 2, 4, 8 e 16 s, com jitter, por filas com TTL |
 | 7. Efeitos | [`app/Messaging/Handlers`](services/proposals-api/app/Messaging/Handlers) | contrato, e-mail e assinatura |
 | 8. Retorno do parceiro | [`SignatureWebhookController`](services/proposals-api/app/Http/Controllers/SignatureWebhookController.php) | HMAC do corpo cru, webhook que chega antes do consumer |
@@ -251,7 +251,7 @@ Esses números vêm de uma máquina local com o Docker Desktop no Windows e de u
 ## Limitações conhecidas
 
 - **Concorrência não testada de verdade:** o `lockForUpdate` da aprovação e o `SKIP LOCKED` do relay estão no código, mas nenhum teste roda duas requisições ao mesmo tempo.
-- **Falha no meio do efeito:** se o consumer morrer durante o efeito (por exemplo, `kill -9`), a chave de idempotência fica até o TTL (24 h), e a mensagem reentregue é tratada como duplicada. Evitar isso exigiria gravar o resultado do efeito na mesma transação do banco.
+- **Efeito pode repetir:** se o consumer morrer depois do efeito e antes de marcá-lo como feito, a próxima entrega o roda de novo ([ADR 0007](docs/adr/0007-idempotencia-dos-consumers.md)).
 - **Assinatura e DLQ:** o timeout do cliente (3 s) é menor que a lentidão simulada do parceiro (5 s). Uma proposta pode ficar assinada pelo webhook e, mesmo assim, ter a mensagem na DLQ. Reprocessar é inofensivo por causa da idempotência.
 - **Fase 2 só no LocalStack:** *filter policy*, redrive e visibility timeout foram verificados no LocalStack, não na AWS; os testes dessa camada são de integração e rodam no CI, também contra o LocalStack.
 - **Fase 3 em escala mínima:** o Kafka foi verificado com poucas mensagens e um nó; não houve teste de carga, de rebalanceamento nem de replicação. Os testes de integração do publicador/consumidor contra o Redpanda não existem; só testes unitários rodam no CI.
