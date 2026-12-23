@@ -49,7 +49,7 @@ sequenceDiagram
 O RabbitMQ não tem *delay* nativo. O backoff é feito com **filas de retry com TTL**:
 
 1. O consumer falha e rejeita a mensagem.
-2. A mensagem vai para `<fila>.retry.<n>`, uma fila com TTL crescente (2, 4, 8 e 16 s) e sem consumidor.
+2. A mensagem vai para `<fila>.retry.<n>`, uma fila com TTL crescente (2, 4, 8 e 16 s) e sem consumidor. Para haver jitter, cada tentativa tem também as filas `.75` e `.50`, com 75% e 50% do atraso, e a mensagem sorteia uma ([ADR 0008](adr/0008-retry-com-backoff-e-dlq.md)).
 3. Ao expirar o TTL, a mensagem volta para a fila original (dead-letter pela exchange padrão).
 4. Após 5 falhas, vai para a `<fila>.dlq`.
 5. Um endpoint da API reprocessa mensagens da DLQ.

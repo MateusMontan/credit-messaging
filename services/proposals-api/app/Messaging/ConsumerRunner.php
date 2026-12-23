@@ -3,6 +3,7 @@
 namespace App\Messaging;
 
 use App\Contracts\MessageHandler;
+use App\Messaging\RabbitMq\Topology;
 use JsonException;
 use PhpAmqpLib\Channel\AMQPChannel;
 use PhpAmqpLib\Exception\AMQPTimeoutException;
@@ -45,6 +46,10 @@ class ConsumerRunner
     public function consume(?int $maxMessages = null, ?int $idleTimeoutSeconds = null): int
     {
         $processed = 0;
+
+        // publicar numa fila que nao existe descarta a mensagem sem erro, entao o consumer
+        // garante as filas de retry mesmo que o setup seja de uma versao anterior
+        Topology::declareRetryQueues($this->channel, $this->queue);
 
         // uma mensagem por vez: o broker so entrega a proxima depois do ack
         $this->channel->basic_qos(0, 1, false);

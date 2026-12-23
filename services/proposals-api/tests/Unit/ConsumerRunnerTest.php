@@ -106,7 +106,7 @@ class ConsumerRunnerTest extends TestCase
                     && $retry->get('application_headers')->getNativeData()['x-attempt'] === 1;
             }),
             '',
-            'contract.q.retry.1',
+            $this->matchesRegularExpression('/^contract\.q\.retry\.1(\.(75|50))?$/'),
         );
 
         $this->runner($this->recordingHandler($calls, new RuntimeException('falhou')))
@@ -117,7 +117,7 @@ class ConsumerRunnerTest extends TestCase
     {
         $calls = [];
         $this->channel->expects($this->once())->method('basic_publish')
-            ->with($this->anything(), '', 'contract.q.retry.3');
+            ->with($this->anything(), '', $this->matchesRegularExpression('/^contract\.q\.retry\.3(\.(75|50))?$/'));
 
         $this->runner($this->recordingHandler($calls, new RuntimeException('falhou')))
             ->process($this->message('{"proposal_id":5}', attempt: 2));

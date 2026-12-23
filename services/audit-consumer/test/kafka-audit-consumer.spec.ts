@@ -43,6 +43,7 @@ function setup() {
     async (ms) => {
       sleeps.push(ms);
     },
+    () => 0, // sem jitter: os testes veem o atraso cheio
   );
   return { repo, dlq, sleeps, consumer };
 }

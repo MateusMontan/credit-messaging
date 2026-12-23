@@ -72,7 +72,8 @@ class SqsConsumerRunnerTest extends TestCase
         $this->handler->fail = true;
         $this->sqs->shouldReceive('deleteMessage')->never();
         $this->sqs->shouldReceive('changeMessageVisibility')->once()
-            ->with(['QueueUrl' => 'q-url', 'ReceiptHandle' => 'rh', 'VisibilityTimeout' => 4]);
+            ->with(\Mockery::on(fn (array $args) => $args['ReceiptHandle'] === 'rh'
+                && $args['VisibilityTimeout'] >= 2 && $args['VisibilityTimeout'] <= 4));
 
         $this->runner()->process($this->message(receiveCount: 2));
     }

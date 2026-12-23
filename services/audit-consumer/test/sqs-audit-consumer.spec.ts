@@ -61,6 +61,8 @@ describe('SqsAuditConsumer', () => {
       sqs as any,
       'http://queue/audit-q',
       new AuditMessageProcessor(new MemoryStore(), repo),
+      undefined,
+      () => 0, // sem jitter: os testes veem o atraso cheio
     );
   });
 
