@@ -5,7 +5,7 @@
 
 Projeto de estudo para aprender **mensageria na prática**: uma plataforma de propostas de crédito em que a aprovação de uma proposta dispara vários processos assíncronos e resilientes (contrato em PDF, assinatura digital, e-mail, auditoria e webhook do parceiro).
 
-> Status: **Fases 1 (RabbitMQ), 2 (SNS + SQS no LocalStack) e 3 (auditoria em Kafka/Redpanda) concluídas**. Veja o [Roadmap](#roadmap).
+> Status: **Fases 1 (RabbitMQ), 2 (SNS + SQS no LocalStack) e 3 (auditoria em Kafka/Redpanda) concluídas**. A mesma trilha de auditoria também recebe os eventos do [burnbox](#auditoria-de-segredos-burnbox) (integração opcional). Veja o [Roadmap](#roadmap).
 
 ## Visão geral
 
@@ -180,7 +180,7 @@ As ligações de fila novas só existem depois de rodar o setup de novo. Se um e
 2. Declare as ligações: `docker compose run --rm proposals-api php artisan rabbitmq:setup` (ou `sns:setup` com `MESSAGING_DRIVER=sns`).
 3. Só então ligue: defina `BURNBOX_WEBHOOK_SECRET` (32 caracteres ou mais) no `.env` da raiz e rode `docker compose --profile burnbox up -d --build`.
 
-Para testar, com o [CLI do burnbox](https://github.com/MateusMontan/burnbox#readme):
+Para testar, com o [CLI do burnbox](https://github.com/MateusMontan/burnbox#readme) compilado da `main` (os webhooks e o `--correlation-id` ainda não saíram numa release; a `v0.3.0` é anterior a eles):
 
 ```bash
 echo "segredo de teste" | burnbox create --server http://127.0.0.1:8080 --correlation-id proposta-1042
@@ -204,6 +204,7 @@ As decisões ficam registradas como ADRs em [docs/adr](docs/adr):
 - [0008 - Retry com backoff exponencial e DLQ](docs/adr/0008-retry-com-backoff-e-dlq.md)
 - [0009 - Quando escolher RabbitMQ, SQS ou Kafka](docs/adr/0009-escolha-do-broker.md)
 - [0010 - Auditoria em Kafka (Redpanda)](docs/adr/0010-auditoria-em-kafka.md)
+- [0011 - Auditoria de eventos do burnbox](docs/adr/0011-auditoria-de-eventos-do-burnbox.md)
 
 Os ADRs 0006 a 0010 explicam o *porquê* dos padrões centrais do projeto; vale lê-los antes do código.
 
@@ -222,6 +223,7 @@ Os ADRs 0006 a 0010 explicam o *porquê* dos padrões centrais do projeto; vale 
 - [x] **Etapa 9** - Cobertura de código, script de carga (1.000 propostas) e README final
 - [x] **Fase 2** - SNS + SQS (LocalStack) como segundo broker, escolhido por `MESSAGING_DRIVER` (a publicação troca só por configuração; o consumo foi reescrito, veja o [ADR 0005](docs/adr/0005-sns-sqs-no-lugar-do-rabbitmq.md))
 - [x] **Fase 3** - Auditoria em Kafka (Redpanda): tópico com 3 partições, retry em processo, DLQ em tópico e releitura por grupo novo (veja o [ADR 0010](docs/adr/0010-auditoria-em-kafka.md))
+- [x] **Integração** - Auditoria dos eventos do burnbox por webhook assinado, opcional (veja o [ADR 0011](docs/adr/0011-auditoria-de-eventos-do-burnbox.md))
 
 ## Testes
 
@@ -283,3 +285,7 @@ Esses números vêm de uma máquina local com o Docker Desktop no Windows e de u
 - **Fase 3 em escala mínima:** o Kafka foi verificado com poucas mensagens e um nó; não houve teste de carga, de rebalanceamento nem de replicação. Os testes de integração do publicador/consumidor contra o Redpanda não existem; só testes unitários rodam no CI.
 - **CI:** roda a suíte padrão da API (com cobertura mínima), os testes de integração (RabbitMQ, Redis e LocalStack) e o consumer de auditoria. Não roda os testes do mock do parceiro nem nada contra o Redpanda.
 - **Servidor de desenvolvimento:** a API usa `php artisan serve`, que atende uma requisição por vez; os números da carga refletem isso.
+
+## Licença
+
+[Apache-2.0](LICENSE).
