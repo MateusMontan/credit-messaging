@@ -56,7 +56,7 @@ O RabbitMQ não tem *delay* nativo. O backoff é feito com **filas de retry com 
 
 ## Idempotência
 
-Cada mensagem carrega um `message_id`. O consumer grava `consumer:message_id` no Redis (`SET NX` com TTL) antes de aplicar o efeito. Se a chave já existe, a mensagem é confirmada (ack) e ignorada.
+Cada mensagem carrega um `message_id`. O consumer reserva `consumer:message_id` no Redis (`SET NX`, 10 s) antes de aplicar o efeito e marca como feito (24 h) depois. Mensagem já feita é confirmada (ack) e ignorada; reservada e não concluída vai para o retry.
 
 ## Correlation id
 

@@ -44,6 +44,17 @@ class RedisIdempotencyStoreTest extends TestCase
         $this->assertTrue($this->store->claim('test:msg-1', 60));
     }
 
+    public function test_a_claim_is_not_done_until_completed_and_completing_extends_it(): void
+    {
+        $this->store->claim('test:msg-1', 10);
+        $this->assertFalse($this->store->isDone('test:msg-1'));
+
+        $this->store->complete('test:msg-1', 600);
+
+        $this->assertTrue($this->store->isDone('test:msg-1'));
+        $this->assertGreaterThan(10, Redis::ttl('idempotency:test:msg-1'));
+    }
+
     public function test_the_claim_expires(): void
     {
         $this->store->claim('test:msg-1', 60);

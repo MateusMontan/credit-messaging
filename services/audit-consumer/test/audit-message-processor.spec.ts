@@ -9,6 +9,13 @@ import { AuditMessageProcessor } from '../src/audit-message-processor';
 class FakeStore implements IdempotencyStore {
   keys = new Set<string>();
   released: string[] = [];
+  done = new Set<string>();
+  async isDone(id: string) {
+    return this.done.has(id);
+  }
+  async complete(id: string) {
+    this.done.add(id);
+  }
   async claim(id: string) {
     if (this.keys.has(id)) return false;
     this.keys.add(id);
@@ -71,6 +78,14 @@ describe('AuditMessageProcessor', () => {
     await processor.process(msg());
     expect(await processor.process(msg())).toBe('ack');
     expect(repo.saved).toHaveLength(1);
+  });
+
+  it('reservada mas nao concluida (o consumer anterior morreu): grava', async () => {
+    store.keys.add('abc-1');
+
+    expect(await processor.process(msg())).toBe('ack');
+    expect(repo.saved).toHaveLength(1);
+    expect(store.done.has('abc-1')).toBe(true);
   });
 
   it('JSON invalido: nack sem requeue', async () => {

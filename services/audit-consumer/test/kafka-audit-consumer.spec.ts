@@ -4,6 +4,13 @@ import { KafkaAuditConsumer } from '../src/kafka-audit-consumer';
 
 class MemoryStore implements IdempotencyStore {
   private ids = new Set<string>();
+  private done = new Set<string>();
+  async isDone(id: string) {
+    return this.done.has(id);
+  }
+  async complete(id: string) {
+    this.done.add(id);
+  }
   async claim(id: string) {
     if (this.ids.has(id)) return false;
     this.ids.add(id);

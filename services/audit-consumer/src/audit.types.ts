@@ -14,8 +14,10 @@ export interface AuditEvent {
 }
 
 export interface IdempotencyStore {
-  /** Tenta reservar a mensagem; false se ja foi reservada antes. */
+  /** Tenta reservar a mensagem por pouco tempo; false se ela ja tem reserva ou foi concluida. */
   claim(messageId: string): Promise<boolean>;
+  isDone(messageId: string): Promise<boolean>;
+  complete(messageId: string): Promise<void>;
   release(messageId: string): Promise<void>;
 }
 

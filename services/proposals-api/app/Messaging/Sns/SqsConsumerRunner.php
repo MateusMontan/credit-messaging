@@ -3,6 +3,7 @@
 namespace App\Messaging\Sns;
 
 use App\Contracts\MessageHandler;
+use App\Messaging\ExecutionResult;
 use App\Messaging\IdempotentExecutor;
 use App\Messaging\RetryPolicy;
 use Aws\Sqs\SqsClient;
@@ -97,7 +98,7 @@ class SqsConsumerRunner
         }
 
         try {
-            $ran = $this->executor->run(
+            $result = $this->executor->run(
                 $this->consumer,
                 $messageId,
                 fn () => $this->handler->handle($payload, $messageId),
@@ -109,7 +110,14 @@ class SqsConsumerRunner
             return;
         }
 
-        if (! $ran) {
+        if ($result === ExecutionResult::InProgress) {
+            $this->logger->info("[{$this->consumer}] em andamento, tenta mais tarde: {$messageId}");
+            $this->retryLater($message);
+
+            return;
+        }
+
+        if ($result === ExecutionResult::Duplicate) {
             $this->logger->info("[{$this->consumer}] duplicada ignorada: {$messageId}");
         }
 
