@@ -207,7 +207,7 @@ A estratégia: **TDD** (teste vermelho, código mínimo, refatoração), com os 
 # suíte padrão (usa o banco proposals_test, com o MySQL no ar); é o que o CI roda
 docker compose run --rm proposals-api php artisan test
 
-# integração com RabbitMQ e Redis reais (grupo `integration`, fora do CI)
+# integração com RabbitMQ, Redis e LocalStack reais (grupo `integration`)
 # antes, pare o consumer de auditoria, que consumiria a audit.q dos testes: docker compose stop audit-consumer
 docker compose run --rm proposals-api php artisan test --group=integration
 
