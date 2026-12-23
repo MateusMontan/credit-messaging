@@ -5,6 +5,7 @@ import {
   ReceiveMessageCommand,
 } from '@aws-sdk/client-sqs';
 import { AuditMessageProcessor } from './audit-message-processor';
+import { jitter } from './jitter';
 
 /** O que o consumer precisa do cliente SQS (facilita trocar por um fake nos testes). */
 export interface SqsLike {
@@ -25,6 +26,7 @@ export class SqsAuditConsumer {
     private readonly queueUrl: string,
     private readonly processor: AuditMessageProcessor,
     private readonly delaysSeconds: number[] = [2, 4, 8, 16],
+    private readonly random: () => number = Math.random,
   ) {}
 
   /** Uma rodada de long polling; devolve quantas mensagens tratou. */
@@ -69,7 +71,10 @@ export class SqsAuditConsumer {
     const delay =
       failures >= MAX_ATTEMPTS
         ? 0
-        : this.delaysSeconds[failures - 1] ?? this.delaysSeconds[this.delaysSeconds.length - 1];
+        : jitter(
+            this.delaysSeconds[failures - 1] ?? this.delaysSeconds[this.delaysSeconds.length - 1],
+            this.random,
+          );
     await this.sqs.send(
       new ChangeMessageVisibilityCommand({
         QueueUrl: this.queueUrl,

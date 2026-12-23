@@ -19,7 +19,7 @@ Nas fases 1 e 2 a auditoria era uma fila (`audit.q` / `audit-q`): cada evento é
 | Necessidade | RabbitMQ / SQS | Kafka (aqui) |
 |---|---|---|
 | Ack por mensagem | `ack` / `DeleteMessage` | não existe; o *offset* é confirmado quando o handler termina sem erro |
-| Retry com backoff | filas de retry com TTL / visibility timeout | **em processo**: 2, 4, 8 e 16 s, segurando a partição |
+| Retry com backoff | filas de retry com TTL / visibility timeout | **em processo**: até 2, 4, 8 e 16 s (com jitter), segurando a partição |
 | DLQ | filas `.dlq` / redrive | **construída à mão**: tópico `proposals.audit.dlq` |
 | Mensagem venenosa | vai para a DLQ após 5 tentativas | idem, e o consumer **segue**, senão travaria a partição; envelope inválido vai direto, sem retry |
 | Releitura do passado | impossível, a mensagem some | grupo novo lê o tópico desde o início |

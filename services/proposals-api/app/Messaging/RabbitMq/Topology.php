@@ -68,6 +68,18 @@ final class Topology
         return "{$queue}.dlq";
     }
 
+    /** Retry: sem consumidor; ao expirar o TTL volta para a fila original (exchange padrao). */
+    public static function declareRetryQueues(AMQPChannel $channel, string $queue): void
+    {
+        foreach (RetryPolicy::retryQueuesFor($queue) as $retryQueue => $delayMs) {
+            $channel->queue_declare($retryQueue, false, true, false, false, false, new AMQPTable([
+                'x-message-ttl' => $delayMs,
+                'x-dead-letter-exchange' => '',
+                'x-dead-letter-routing-key' => $queue,
+            ]));
+        }
+    }
+
     public static function declare(AMQPChannel $channel): void
     {
         $channel->exchange_declare(self::EXCHANGE, 'topic', false, true, false);
@@ -84,14 +96,7 @@ final class Topology
                 'x-dead-letter-routing-key' => $queue,
             ]));
 
-            // Retry: sem consumidor; ao expirar o TTL volta para a fila original (exchange padrao)
-            foreach (RetryPolicy::retryQueuesFor($queue) as $retryQueue => $delayMs) {
-                $channel->queue_declare($retryQueue, false, true, false, false, false, new AMQPTable([
-                    'x-message-ttl' => $delayMs,
-                    'x-dead-letter-exchange' => '',
-                    'x-dead-letter-routing-key' => $queue,
-                ]));
-            }
+            self::declareRetryQueues($channel, $queue);
 
             foreach ($routingKeys as $routingKey) {
                 $channel->queue_bind($queue, self::EXCHANGE, $routingKey);

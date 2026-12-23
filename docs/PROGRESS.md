@@ -22,7 +22,7 @@ Ultima atualizacao: 2026-12-23 (as tres fases estao na `main`).
 
 ## Melhorias em aberto
 
-- Jitter no backoff (ADR 0008).
+- Nenhuma no momento.
 
 ## Como retomar
 

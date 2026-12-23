@@ -154,12 +154,12 @@ class ConsumerRunnerIntegrationTest extends TestCase
             }
         };
 
-        // 1a entrega falha; a 2a chega depois de ~2s (fila contract.q.retry.1)
+        // 1a entrega falha; a 2a chega depois de 1 a 2 s (jitter entre as filas contract.q.retry.1*)
         $processed = $this->runner($flaky)->consume(maxMessages: 2, idleTimeoutSeconds: 10);
 
         $this->assertSame(2, $processed);
         $this->assertCount(2, $attempts);
-        $this->assertGreaterThanOrEqual(1.5, $attempts[1] - $attempts[0], 'o backoff nao esperou');
+        $this->assertGreaterThanOrEqual(0.8, $attempts[1] - $attempts[0], 'o backoff nao esperou');
         $this->assertNull($this->channel->basic_get('contract.q.dlq'));
     }
 

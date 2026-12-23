@@ -129,7 +129,8 @@ class SqsConsumerRunner
             return;
         }
 
-        $this->changeVisibility($message, $this->delaysSeconds[$failures - 1] ?? end($this->delaysSeconds));
+        $delay = $this->delaysSeconds[$failures - 1] ?? end($this->delaysSeconds);
+        $this->changeVisibility($message, RetryPolicy::jitteredSeconds($delay));
     }
 
     /** @param array<string, mixed> $message */

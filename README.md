@@ -117,7 +117,7 @@ Siga o caminho de uma proposta aprovada, nesta ordem:
 | 3. Enviar ao broker | [`AmqpEventPublisher`](services/proposals-api/app/Messaging/RabbitMq/AmqpEventPublisher.php) e [`Topology`](services/proposals-api/app/Messaging/RabbitMq/Topology.php) | confirms, `mandatory`, exchange topic, DLX e filas de retry |
 | 4. Consumir | [`ConsumerRunner`](services/proposals-api/app/Messaging/ConsumerRunner.php) | `ack` depois do efeito, retry em vez de `nack`, DLQ na 5ª falha |
 | 5. Não repetir | [`IdempotentExecutor`](services/proposals-api/app/Messaging/IdempotentExecutor.php) | chave `consumer:message_id` antes do efeito, liberada se falhar |
-| 6. Esperar entre tentativas | [`RetryPolicy`](services/proposals-api/app/Messaging/RetryPolicy.php) | backoff 2 s, 4 s, 8 s, 16 s por filas com TTL |
+| 6. Esperar entre tentativas | [`RetryPolicy`](services/proposals-api/app/Messaging/RetryPolicy.php) | backoff de até 2, 4, 8 e 16 s, com jitter, por filas com TTL |
 | 7. Efeitos | [`app/Messaging/Handlers`](services/proposals-api/app/Messaging/Handlers) | contrato, e-mail e assinatura |
 | 8. Retorno do parceiro | [`SignatureWebhookController`](services/proposals-api/app/Http/Controllers/SignatureWebhookController.php) | HMAC do corpo cru, webhook que chega antes do consumer |
 | 9. Reprocessar | [`DeadLetterReprocessor`](services/proposals-api/app/Messaging/RabbitMq/DeadLetterReprocessor.php) | devolve a DLQ à fila original com o contador zerado |
