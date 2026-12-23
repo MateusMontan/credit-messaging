@@ -16,6 +16,9 @@ class SnsTopologyTest extends TestCase
     /** @var array<string, array<string, string>> */
     private array $subscriptionAttributes = [];
 
+    /** @var array<int, string> */
+    private array $unsubscribed = [];
+
     protected function tearDown(): void
     {
         $this->addToAssertionCount(Mockery::getContainer()->mockery_getExpectationCount());
@@ -63,7 +66,22 @@ class SnsTopologyTest extends TestCase
         );
     }
 
-    private function topology(): SnsTopology
+    public function test_kafka_audit_sink_leaves_the_audit_queue_without_subscription(): void
+    {
+        config(['messaging.audit_sink' => 'kafka']);
+
+        $this->topology(existing: [
+            ['Endpoint' => 'arn:audit-q', 'SubscriptionArn' => 'sub:arn:audit-q'],
+            ['Endpoint' => 'arn:contract-q', 'SubscriptionArn' => 'sub:arn:contract-q'],
+        ])->declare();
+
+        $this->assertArrayNotHasKey('arn:audit-q', $this->subscriptionAttributes);
+        $this->assertArrayHasKey('arn:contract-q', $this->subscriptionAttributes);
+        $this->assertSame(['sub:arn:audit-q'], $this->unsubscribed, 'remove so a assinatura da auditoria');
+    }
+
+    /** @param array<int, array<string, string>> $existing assinaturas que ja existem no topico */
+    private function topology(array $existing = []): SnsTopology
     {
         $sqs = Mockery::mock(SqsClient::class);
         $sqs->shouldReceive('createQueue')->andReturnUsing(function (array $args): array {
@@ -83,6 +101,13 @@ class SnsTopologyTest extends TestCase
         $sns->shouldReceive('setSubscriptionAttributes')->andReturnUsing(function (array $args): array {
             $endpoint = substr($args['SubscriptionArn'], strlen('sub:'));
             $this->subscriptionAttributes[$endpoint][$args['AttributeName']] = $args['AttributeValue'];
+
+            return [];
+        });
+
+        $sns->shouldReceive('listSubscriptionsByTopic')->andReturn(['Subscriptions' => $existing]);
+        $sns->shouldReceive('unsubscribe')->andReturnUsing(function (array $args): array {
+            $this->unsubscribed[] = $args['SubscriptionArn'];
 
             return [];
         });

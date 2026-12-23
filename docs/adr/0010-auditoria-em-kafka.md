@@ -41,6 +41,8 @@ Nas fases 1 e 2 a auditoria era uma fila (`audit.q` / `audit-q`): cada evento é
 ## Consequências
 
 - **Dual-write:** não há transação entre o RabbitMQ e o Kafka. Se o Kafka falhar depois do broker aceitar, o relay repete o evento inteiro e o broker recebe outra cópia (mesmo `message_id`); os consumers idempotentes absorvem. Se o broker falhar primeiro, nada vai ao Kafka.
-- Com `AUDIT_SINK=kafka`, a fila `audit.q` (ou `audit-q`) continua recebendo os eventos e **ninguém a consome**, então ela só cresce. É um defeito de desenho aceito para manter o experimento pequeno; o conserto seria não ligar a fila de auditoria nesse modo.
+- Com `AUDIT_SINK=kafka`, a fila `audit.q` (ou `audit-q`) **não escuta evento nenhum**: o setup remove o binding no RabbitMQ e a assinatura no SNS. A fila e a DLQ continuam declaradas. A primeira versão deixava a fila ligada e ela crescia sem consumidor.
+- Trocar o `AUDIT_SINK` exige rodar o `rabbitmq:setup` ou `sns:setup` de novo. Mensagens que já estavam na fila antes da troca continuam lá (`rabbitmqctl purge_queue audit.q` as descarta).
+- Voltar para `broker` não traz para a fila os eventos publicados no período em Kafka.
 - Retry em processo bloqueia a partição inteira durante o backoff (até 30 s por mensagem). Aceitável para auditoria; num fluxo de trabalho pesaria.
 - O replay só reaplica o que a idempotência deixa: para reconstruir um MongoDB vazio, as chaves do Redis também precisam ser limpas (TTL de 24 h).

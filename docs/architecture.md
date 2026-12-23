@@ -1,6 +1,6 @@
 # Arquitetura
 
-> Este documento descreve a arquitetura **alvo**. O que já está implementado aparece no [roadmap do README](../README.md#roadmap).
+> As três fases descritas aqui estão implementadas; veja o [roadmap do README](../README.md#roadmap). O diagrama e a topologia abaixo são os da Fase 1 (RabbitMQ).
 
 ## Conceitos usados
 
@@ -41,7 +41,7 @@ sequenceDiagram
 
 - Exchange `proposals`, tipo `topic`.
 - Uma fila por processo: `contract.q`, `signature.q`, `notification.q`, `audit.q`.
-- Binding principal: `proposta.aprovada`. A auditoria também escuta `proposta.#`.
+- Contrato, assinatura e e-mail escutam `proposta.aprovada`. A auditoria escuta `proposta.#`, exceto com `AUDIT_SINK=kafka`.
 - Cada fila tem uma DLX e uma DLQ associadas.
 
 ## Retry com backoff exponencial
@@ -49,8 +49,8 @@ sequenceDiagram
 O RabbitMQ não tem *delay* nativo. O backoff é feito com **filas de retry com TTL**:
 
 1. O consumer falha e rejeita a mensagem.
-2. A mensagem vai para `retry.<n>.q`, uma fila com TTL crescente e sem consumidor.
-3. Ao expirar o TTL, a mensagem volta para a fila original via DLX.
+2. A mensagem vai para `<fila>.retry.<n>`, uma fila com TTL crescente (2, 4, 8 e 16 s) e sem consumidor.
+3. Ao expirar o TTL, a mensagem volta para a fila original (dead-letter pela exchange padrão).
 4. Após 5 falhas, vai para a `<fila>.dlq`.
 5. Um endpoint da API reprocessa mensagens da DLQ.
 
@@ -62,7 +62,7 @@ Cada mensagem carrega um `message_id`. O consumer grava `consumer:message_id` no
 
 Cada requisição gera um `correlation_id`, que viaja nos headers da mensagem e aparece em todos os logs estruturados, para rastrear um fluxo inteiro de ponta a ponta.
 
-## Fases futuras
+## Outros brokers
 
-- **Fase 2**: um tópico SNS `proposta-aprovada` com fan-out para filas SQS, cada uma com redrive policy para a sua DLQ. A troca do RabbitMQ acontece por configuração, através de uma interface `EventPublisher`.
-- **Fase 3**: eventos de auditoria publicados num tópico Kafka (Redpanda).
+- **Fase 2 (SNS + SQS no LocalStack):** um tópico SNS `proposals` faz fan-out para uma fila SQS por processo, com *filter policy* e *redrive policy* para a DLQ. A troca é por configuração (`MESSAGING_DRIVER=sns`), através da interface `EventPublisher`. Detalhes no [ADR 0005](adr/0005-sns-sqs-no-lugar-do-rabbitmq.md).
+- **Fase 3 (Kafka/Redpanda):** com `AUDIT_SINK=kafka`, os eventos também vão para o tópico `proposals.audit`, de onde a auditoria lê. Detalhes no [ADR 0010](adr/0010-auditoria-em-kafka.md).
