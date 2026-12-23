@@ -4,7 +4,7 @@ namespace Tests\Feature\Messaging;
 
 use App\Contracts\EventPublisher;
 use App\Messaging\Kafka\CompositeEventPublisher;
-use App\Messaging\RabbitMq\AmqpEventPublisher;
+use App\Messaging\ReconnectingEventPublisher;
 use App\Messaging\RabbitMq\DeadLetterReprocessor;
 use App\Messaging\Sns\SnsEventPublisher;
 use PHPUnit\Framework\Attributes\Group;
@@ -34,7 +34,7 @@ class CommandsIntegrationTest extends TestCase
 
     public function test_the_provider_binds_the_amqp_publisher_and_the_reprocessor(): void
     {
-        $this->assertInstanceOf(AmqpEventPublisher::class, $this->app->make(EventPublisher::class));
+        $this->assertInstanceOf(ReconnectingEventPublisher::class, $this->app->make(EventPublisher::class));
         $this->assertInstanceOf(DeadLetterReprocessor::class, $this->app->make(DeadLetterReprocessor::class));
     }
 
