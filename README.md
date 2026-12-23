@@ -70,7 +70,7 @@ docker compose run --rm proposals-api php artisan migrate
 docker compose run --rm proposals-api php artisan rabbitmq:setup
 ```
 
-> Testado a partir de um clone novo (volumes vazios): com esses passos a API sobe, as migrations rodam, uma proposta aprovada percorre o fluxo até o e-mail no Mailpit e o evento de auditoria no MongoDB, e a suíte padrão passa (86 testes). Foi uma execução só, no Windows com Docker Desktop.
+> Testado a partir de um clone novo (volumes vazios): com esses passos a API sobe, as migrations rodam, uma proposta aprovada percorre o fluxo até o e-mail no Mailpit e o evento de auditoria no MongoDB, e a suíte padrão passa (86 testes na época). Foi uma execução só, no Windows com Docker Desktop.
 
 | Serviço | Endereço |
 |---|---|
@@ -217,7 +217,7 @@ docker compose run --rm proposals-api php artisan test --coverage --exclude-grou
 
 Os testes de integração usam as mesmas filas do ambiente de desenvolvimento e as esvaziam ao terminar. Por isso, não os rode com o `audit-consumer` ligado: ele consumiria as mensagens antes do teste ler a `audit.q`. O consumer de auditoria tem seus próprios testes (`npm test` em `services/audit-consumer`, Jest) e o mock do parceiro também (`node --test` em `services/partner-mock`).
 
-**Cobertura** (API Laravel): são 81 testes. A suíte padrão (67 testes, a que o CI roda) cobre 58,5% e o CI exige no mínimo 55%; com os 14 testes de integração, a cobertura chega a **92,6%**. O que ficou de fora é principalmente o laço em segundo plano do `outbox:relay` (37% desse comando) e ramos de erro de conexão.
+**Cobertura** (API Laravel): são 125 testes. A suíte padrão (95 testes) cobre 69,3% e o CI exige no mínimo 55%; com os 30 testes de integração, que o CI roda num job separado, a cobertura chega a **94,8%**. O que ficou de fora é principalmente o laço em segundo plano do `outbox:relay` (37% desse comando) e ramos de erro de conexão.
 
 ## Teste de carga
 
